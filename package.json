@@ -1,0 +1,37 @@
+{
+  "name": "vocabulary-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "bun --bun vite dev",
+    "preview": "bun --bun vite preview",
+    "build": "bun run build:local",
+    "build:local": "BUILD_TARGET=local bun --bun vite build",
+    "build:cf": "BUILD_TARGET=cloudflare bun --bun vite build",
+    "start:local": "bun ./build/index.js",
+    "check": "bun --bun svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json",
+    "db:migrate": "bun run scripts/migrate.ts",
+    "admin:create": "bun run scripts/create-admin.ts",
+    "deck:validate": "bun run scripts/validate-deck.ts",
+    "deck:import": "bun run scripts/import-deck.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.39.3",
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "@sveltejs/adapter-cloudflare": "^5.0.0",
+    "@sveltejs/adapter-node": "^5.2.12",
+    "@sveltejs/kit": "^2.17.1",
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@types/bun": "^1.2.2",
+    "drizzle-kit": "^0.30.4",
+    "svelte": "^5.20.2",
+    "svelte-check": "^4.1.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

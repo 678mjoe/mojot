@@ -1,0 +1,349 @@
+[
+  {
+    "id": "abandon",
+    "word": "abandon",
+    "phonetic": "/əˈbændən/",
+    "brief": "v. 放弃；遗弃；沉溺于 n. 放任",
+    "meanings": [
+      { "pos": "v.", "cn": "放弃（计划、希望等）；遗弃，抛弃；使沉溺于（熟词僻义）" },
+      { "pos": "n.", "cn": "放任，纵情" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "熟词僻义", "核心动词"],
+    "example": {
+      "en": "Faced with mounting debts, the startup had to abandon its ambitious overseas expansion plan.",
+      "cn": "面对不断累积的债务，这家初创公司不得不放弃宏大的海外扩张计划。",
+      "scene": "职场与商业"
+    },
+    "tip": "高频搭配：abandon oneself to (沉溺于)；with abandon (尽情地、放纵地)。"
+  },
+  {
+    "id": "absorb",
+    "word": "absorb",
+    "phonetic": "/əbˈzɔːrb/",
+    "brief": "v. 吸收；理解；吸引全部注意力",
+    "meanings": [
+      { "pos": "v.", "cn": "吸收（液体、知识、成本）；吸引……的全部注意力，使全神贯注" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "熟词僻义", "核心动词"],
+    "example": {
+      "en": "Deeply absorbed in preparing her thesis defense, Mia barely noticed it was already midnight.",
+      "cn": "米娅全神贯注地准备论文答辩，几乎没注意到已经半夜了。",
+      "scene": "校园与学术"
+    },
+    "tip": "考点搭配：be absorbed in (全神贯注于)；absorb the cost (承担/消化成本)。"
+  },
+  {
+    "id": "abstract",
+    "word": "abstract",
+    "phonetic": "/ˈæbstrækt/",
+    "brief": "adj. 抽象的 n. 摘要 v. 抽取",
+    "meanings": [
+      { "pos": "adj.", "cn": "抽象的；理论上的" },
+      { "pos": "n.", "cn": "（论文、报告等的）摘要，梗概（高频学术义）" },
+      { "pos": "v.", "cn": "提取，抽取" }
+    ],
+    "frequency": 4,
+    "tags": ["熟词僻义", "学术阅读"],
+    "example": {
+      "en": "Every submission to the journal must begin with a concise 200-word abstract summarizing its findings.",
+      "cn": "向该期刊投递的每篇论文开头都必须附上一份200词以内的简明摘要，概述研究发现。",
+      "scene": "校园与学术"
+    },
+    "tip": "熟词僻义：学术阅读中作名词常考“摘要”；搭配 in the abstract (抽象地、理论上)。"
+  },
+  {
+    "id": "accessible",
+    "word": "accessible",
+    "phonetic": "/əkˈsesəbl/",
+    "brief": "adj. 易接近的；易懂的；可使用的",
+    "meanings": [
+      { "pos": "adj.", "cn": "可进入的，可使用的；平易近人的；通俗易懂的" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "阅读高频"],
+    "example": {
+      "en": "The museum redesigned its online archive so rare manuscripts are accessible to students worldwide.",
+      "cn": "这家博物馆重新设计了线上档案库，让世界各地的学生都能方便地查阅珍贵手稿。",
+      "scene": "社会热点"
+    },
+    "tip": "固定搭配：be accessible to sb. (对某人而言容易获取/理解)；反义词 inaccessible。"
+  },
+  {
+    "id": "accommodate",
+    "word": "accommodate",
+    "phonetic": "/əˈkɒmədeɪt/",
+    "brief": "v. 容纳；提供住宿；适应，迁就",
+    "meanings": [
+      { "pos": "v.", "cn": "容纳（人数）；为……提供住宿；适应，顺应（需求或变化）" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "熟词僻义", "拼写难点"],
+    "example": {
+      "en": "Flexible remote-work policies help companies accommodate employees with long commutes.",
+      "cn": "灵活的远程办公政策帮助企业体谅并照顾到通勤距离较远的员工需求。",
+      "scene": "职场与商业"
+    },
+    "tip": "拼写注意双 c 双 m；写作高频替换词：accommodate the needs of (满足……的需求)。"
+  },
+  {
+    "id": "acknowledge",
+    "word": "acknowledge",
+    "phonetic": "/əkˈnɒlɪdʒ/",
+    "brief": "v. 承认；致谢；确认收到",
+    "meanings": [
+      { "pos": "v.", "cn": "承认（事实、错误）；对……表示感谢；告知收到（信件等）" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "Researchers widely acknowledge that sleep deprivation undermines both memory and decision-making.",
+      "cn": "研究者普遍承认，睡眠不足会同时损害记忆力和决策能力。",
+      "scene": "校园与学术"
+    },
+    "tip": "句型：It is widely acknowledged that... (公认……)，作文开头/论证万金油。"
+  },
+  {
+    "id": "acquire",
+    "word": "acquire",
+    "phonetic": "/əˈkwaɪər/",
+    "brief": "v. 获得，学到；收购",
+    "meanings": [
+      { "pos": "v.", "cn": "（通过努力）获得，习得（技能、习惯）；收购，购得" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "Living in a bilingual dorm helped him acquire conversational fluency faster than textbook drills alone.",
+      "cn": "住在双语宿舍里让他比单纯做课本练习更快地掌握了流利的日常口语。",
+      "scene": "校园与学术"
+    },
+    "tip": "近义辨析：acquire 强调经长期努力获得技能或习惯；require 要求；inquire 询问。"
+  },
+  {
+    "id": "adapt",
+    "word": "adapt",
+    "phonetic": "/əˈdæpt/",
+    "brief": "v. 适应；改编，改写",
+    "meanings": [
+      { "pos": "v.", "cn": "使适应，顺应（新环境）；改编（小说、剧本等）" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "易混词"],
+    "example": {
+      "en": "Local bookstores must adapt quickly to digital reading habits if they hope to retain young readers.",
+      "cn": "本地书店如果想留住年轻读者，就必须迅速适应数字化阅读习惯。",
+      "scene": "社会热点"
+    },
+    "tip": "易混三兄弟：adapt (适应/改编) vs adopt (采纳/收养) vs adept (熟练的)。"
+  },
+  {
+    "id": "adequate",
+    "word": "adequate",
+    "phonetic": "/ˈædɪkwət/",
+    "brief": "adj. 足够的，充分的；胜任的",
+    "meanings": [
+      { "pos": "adj.", "cn": "充足的，足够的；合乎要求的，尚可的" }
+    ],
+    "frequency": 4,
+    "tags": ["高频", "阅读高频"],
+    "example": {
+      "en": "Without adequate funding for lab equipment, the undergraduate team postponed its field experiment.",
+      "cn": "由于缺乏足够的实验设备经费，这支本科生团队推迟了实地实验。",
+      "scene": "校园与学术"
+    },
+    "tip": "常考搭配：adequate for / to do sth.；近义词 sufficient / ample。"
+  },
+  {
+    "id": "address",
+    "word": "address",
+    "phonetic": "/əˈdres/",
+    "brief": "v. 解决，处理；向……致辞 n. 地址",
+    "meanings": [
+      { "pos": "v.", "cn": "设法解决，处理（问题、挑战）；向……发表演说；写收件地址" },
+      { "pos": "n.", "cn": "地址；演讲，致辞" }
+    ],
+    "frequency": 5,
+    "tags": ["熟词僻义", "写作高频"],
+    "example": {
+      "en": "The city council introduced stricter traffic rules to address congestion around university campuses.",
+      "cn": "市议会出台了更严格的交通规则，以解决大学校园周边的拥堵问题。",
+      "scene": "社会热点"
+    },
+    "tip": "熟词僻义：写作与阅读中 address an issue / challenge 意为“解决/应对问题”，比 solve 更地道。"
+  },
+  {
+    "id": "advocate",
+    "word": "advocate",
+    "phonetic": "/ˈædvəkeɪt/",
+    "brief": "v. 提倡，拥护 n. 提倡者",
+    "meanings": [
+      { "pos": "v.", "cn": "提倡，主张，公开支持" },
+      { "pos": "n.", "cn": "提倡者，拥护者，辩护人" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "写作高频"],
+    "example": {
+      "en": "Nutritionists advocate replacing sugary beverages with plain water or unsweetened tea.",
+      "cn": "营养学家提倡用白开水或无糖茶替代含糖饮料。",
+      "scene": "日常生活"
+    },
+    "tip": "语法提醒：作动词时后接动名词 advocate doing sth.，不接 to do。"
+  },
+  {
+    "id": "allocate",
+    "word": "allocate",
+    "phonetic": "/ˈæləkeɪt/",
+    "brief": "v. 分配，分派；拨出（资金、时间）",
+    "meanings": [
+      { "pos": "v.", "cn": "分配，分派（资源、任务）；拨（款）" }
+    ],
+    "frequency": 4,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "Students should allocate at least twenty minutes each evening to reviewing unfamiliar words.",
+      "cn": "学生每晚至少应拨出二十分钟来复习不熟悉的单词。",
+      "scene": "校园与学术"
+    },
+    "tip": "搭配：allocate A to B (把 A 分配给 B)；名词 allocation。"
+  },
+  {
+    "id": "ambiguous",
+    "word": "ambiguous",
+    "phonetic": "/æmˈbɪɡjuəs/",
+    "brief": "adj. 模棱两可的，含糊不清的",
+    "meanings": [
+      { "pos": "adj.", "cn": "模棱两可的，有歧义的，含糊不清的" }
+    ],
+    "frequency": 4,
+    "tags": ["阅读高频", "核心形容词"],
+    "example": {
+      "en": "Because the contract wording was ambiguous, both parties requested a clearer revision before signing.",
+      "cn": "由于合同措辞含糊不清，双方在签署前都要求作更明确的修改。",
+      "scene": "职场与商业"
+    },
+    "tip": "词根记忆：ambi- (两边) + -ig- (驱动) → 两边都能说得通 → 模棱两可的。"
+  },
+  {
+    "id": "anticipate",
+    "word": "anticipate",
+    "phonetic": "/ænˈtɪsɪpeɪt/",
+    "brief": "v. 预期，预料；提前应对",
+    "meanings": [
+      { "pos": "v.", "cn": "预料，预期；期盼；抢先，提前准备应对" }
+    ],
+    "frequency": 4,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "Airline planners did not anticipate such a sharp rebound in holiday travel demand this winter.",
+      "cn": "航空公司规划人员未曾预料到今年冬季假日出行需求会出现如此强劲的反弹。",
+      "scene": "职场与商业"
+    },
+    "tip": "搭配：anticipate doing sth.；名词 anticipation (in anticipation of 预料到)。"
+  },
+  {
+    "id": "apparent",
+    "word": "apparent",
+    "phonetic": "/əˈpærənt/",
+    "brief": "adj. 显而易见的；表面上的",
+    "meanings": [
+      { "pos": "adj.", "cn": "显而易见的，明显的；表面上的，看似真实的" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "阅读高频"],
+    "example": {
+      "en": "It became apparent after the mock test that reading speed was her main bottleneck.",
+      "cn": "模拟考之后很明显，阅读速度才是她的主要瓶颈。",
+      "scene": "校园与学术"
+    },
+    "tip": "副词 apparently 既可译“显然”，也常表示“据传，表面上看”。"
+  },
+  {
+    "id": "appeal",
+    "word": "appeal",
+    "phonetic": "/əˈpiːl/",
+    "brief": "v./n. 呼吁；吸引；上诉",
+    "meanings": [
+      { "pos": "v.", "cn": "呼吁，恳请；对……有吸引力；上诉" },
+      { "pos": "n.", "cn": "吸引力；呼吁；申诉" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "熟词僻义"],
+    "example": {
+      "en": "Short interactive quizzes appeal to commuters who only have ten spare minutes on the subway.",
+      "cn": "简短的互动测验很吸引那些在地铁上只有十分钟空闲时间的通勤者。",
+      "scene": "日常生活"
+    },
+    "tip": "高频搭配：appeal to sb. (吸引某人 / 向某人呼吁)；have strong appeal (很有吸引力)。"
+  },
+  {
+    "id": "assess",
+    "word": "assess",
+    "phonetic": "/əˈses/",
+    "brief": "v. 评估，评价；核定（税款、损失）",
+    "meanings": [
+      { "pos": "v.", "cn": "评估，评定（价值、影响、能力）；估算，核定" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "The committee meets quarterly to assess how well the scholarship program supports first-generation students.",
+      "cn": "委员会每季度召开一次会议，评估该奖学金项目对第一代大学生的资助效果。",
+      "scene": "校园与学术"
+    },
+    "tip": "同义替换：assess = evaluate；名词 assessment；注意与 access (接近/通道) 区分。"
+  },
+  {
+    "id": "assume",
+    "word": "assume",
+    "phonetic": "/əˈsjuːm/",
+    "brief": "v. 假定；承担（责任）；呈现（熟词僻义）",
+    "meanings": [
+      { "pos": "v.", "cn": "假定，认为；承担（职责、角色）；呈现出，采取（熟词僻义）" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "熟词僻义"],
+    "example": {
+      "en": "Never assume you truly know a word just because you recognize its Chinese translation in a list.",
+      "cn": "切勿因为你在词表里看见中文释义认识，就以为自己真的掌握了这个单词。",
+      "scene": "校园与学术"
+    },
+    "tip": "熟词僻义：assume responsibility (承担责任)；assume a new role (担任新角色)。"
+  },
+  {
+    "id": "attribute",
+    "word": "attribute",
+    "phonetic": "/əˈtrɪbjuːt/",
+    "brief": "v. 把……归因于 n. 属性，特质",
+    "meanings": [
+      { "pos": "v.", "cn": "把……归因于，认为是……的结果" },
+      { "pos": "n.", "cn": "属性，特征，品质（读作 /ˈætrɪbjuːt/）" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "核心动词"],
+    "example": {
+      "en": "She attributes her steady score improvement to spacing out review sessions over several days.",
+      "cn": "她把分数的稳步提升归功于将复习间隔分散到几天里进行。",
+      "scene": "校园与学术"
+    },
+    "tip": "黄金搭配：attribute A to B (把 A 归因于 B)；近义词 owe A to B。"
+  },
+  {
+    "id": "available",
+    "word": "available",
+    "phonetic": "/əˈveɪləbl/",
+    "brief": "adj. 可获得的，可用的；有空的",
+    "meanings": [
+      { "pos": "adj.", "cn": "可获得的，可购得的；可利用的；（人）有空的，能抽出时间的" }
+    ],
+    "frequency": 5,
+    "tags": ["高频", "生活阅读"],
+    "example": {
+      "en": "Study rooms remain available until 11 p.m. during final exam week for students needing quiet space.",
+      "cn": "期末考试周期间，自习室一直开放至晚上11点，供需要安静空间的学生使用。",
+      "scene": "校园与学术"
+    },
+    "tip": "常见于通知、邮件与对话细节题，表示“有空/可预约/有库存”。"
+  }
+]

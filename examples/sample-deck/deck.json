@@ -1,0 +1,7 @@
+{
+  "id": "sample-core",
+  "title": "Sample Academic Core (示例词库)",
+  "exam": "DEMO",
+  "description": "随开源仓库附带的 20 词示范词库，演示无静态 Unit 初筛、3 小时冷却复扫与动态精学流程。",
+  "version": "1.0.0"
+}
