@@ -1,4 +1,4 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { buildPersonalUnits, getDeckUserData } from '$lib/server/progress';
 
@@ -11,6 +11,9 @@ export const load: PageServerLoad = async ({ params, locals, parent, depends }) 
 	}
 
 	const summary = await getDeckUserData(locals.db, locals.user!.id, deck.id, user.unitSizePref);
+	if (!summary.state.round1CompletedAt) {
+		throw redirect(303, `/decks/${deck.id}/study`);
+	}
 	const units = buildPersonalUnits(words, summary.progress, summary.state.unitSize);
 	const unit = units.find((u) => u.unitIndex === unitIndex);
 

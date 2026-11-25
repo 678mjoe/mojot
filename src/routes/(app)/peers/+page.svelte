@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { setCurrentActivity } from '$lib/client/presence';
+	import { formatDuration } from '$lib/format';
 	import type { PeerSummary } from '$lib/server/presence';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let peers = $state<PeerSummary[]>([]);
 	let lastRefreshText = $state('刚刚更新');
+	let refreshing = $state(false);
+	let refreshErr = $state('');
 
 	$effect(() => {
 		peers = data.peers;
@@ -17,15 +20,26 @@
 		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 	}
 
-	async function refreshPeers() {
+	async function refreshPeers(manual = false) {
+		if (refreshing) return;
+		refreshing = true;
+		if (manual) refreshErr = '';
 		try {
 			const res = await fetch(`/api/peers?dateYmd=${encodeURIComponent(getLocalYmd())}`);
-			if (res.ok) {
-				const json = (await res.json()) as { peers: PeerSummary[] };
-				peers = json.peers;
-				lastRefreshText = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+			if (!res.ok) {
+				throw new Error('刷新同学动态失败，请稍后重试');
 			}
-		} catch {}
+			const json = (await res.json()) as { peers: PeerSummary[] };
+			peers = json.peers;
+			lastRefreshText = '已更新 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+			refreshErr = '';
+		} catch (e) {
+			if (manual) {
+				refreshErr = e instanceof Error ? e.message : '刷新失败，请检查网络连接';
+			}
+		} finally {
+			refreshing = false;
+		}
 	}
 
 	onMount(() => {
@@ -34,16 +48,9 @@
 			currentDeckId: null,
 			currentDetail: '查看同学学习动态'
 		});
-		const timer = window.setInterval(refreshPeers, 30_000);
+		const timer = window.setInterval(() => refreshPeers(false), 30_000);
 		return () => window.clearInterval(timer);
 	});
-
-	function fmtDuration(sec: number): string {
-		if (sec < 60) return `${sec} 秒`;
-		const h = Math.floor(sec / 3600);
-		const m = Math.floor((sec % 3600) / 60);
-		return h > 0 ? `${h} 小时 ${m} 分` : `${m} 分钟`;
-	}
 
 	function fmtRelative(ts: number | null): string {
 		if (!ts) return '尚未上线';
@@ -61,18 +68,22 @@
 </script>
 
 <svelte:head>
-	<title>同学动态 · Vocab Studio</title>
+	<title>同学动态 · Mojot</title>
 </svelte:head>
 
 <div class="page-head">
-	<div>
-		<h1>同学</h1>
-	</div>
+	<h1>同学</h1>
 	<div class="refresh-box">
 		<span class="muted-sm">{lastRefreshText}</span>
-		<button type="button" class="btn btn-sm" onclick={refreshPeers}>刷新</button>
+		<button type="button" class="btn btn-sm" disabled={refreshing} onclick={() => refreshPeers(true)}>
+			{refreshing ? '刷新中…' : '刷新'}
+		</button>
 	</div>
 </div>
+
+{#if refreshErr}
+	<div class="alert alert-error" style="margin-bottom: 16px;">{refreshErr}</div>
+{/if}
 
 <div class="peers-grid">
 	{#each peers as peer, idx}
@@ -107,11 +118,11 @@
 			<div class="time-row">
 				<div class="time-metric">
 					<span>今日学习</span>
-					<strong class="tabular">{fmtDuration(peer.todaySeconds)}</strong>
+					<strong class="tabular">{formatDuration(peer.todaySeconds)}</strong>
 				</div>
 				<div class="time-metric">
 					<span>累计学习</span>
-					<strong class="tabular">{fmtDuration(peer.totalSeconds)}</strong>
+					<strong class="tabular">{formatDuration(peer.totalSeconds)}</strong>
 				</div>
 				<div class="time-metric">
 					<span>连续打卡</span>
@@ -157,14 +168,14 @@
 	.page-head {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-end;
+		align-items: center;
 		gap: 16px;
 		margin-bottom: 20px;
 		flex-wrap: wrap;
 	}
 
 	h1 {
-		margin: 0 0 4px;
+		margin: 0;
 		font-size: 24px;
 	}
 
@@ -181,7 +192,7 @@
 
 	.peers-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
 		gap: 16px;
 	}
 

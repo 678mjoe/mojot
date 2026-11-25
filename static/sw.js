@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vocab-studio-v1';
+const CACHE_VERSION = 'mojot-v2';
 
 const PRECACHE_URLS = [
 	'/favicon.svg',
@@ -28,7 +28,7 @@ const OFFLINE_HTML = `<!doctype html>
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-	<title>离线模式 · Vocab Studio</title>
+	<title>离线模式 · Mojot</title>
 	<style>
 		:root { color-scheme: light; }
 		body {
@@ -68,7 +68,7 @@ const OFFLINE_HTML = `<!doctype html>
 <body>
 	<main class="box">
 		<h1>当前处于离线状态</h1>
-		<p>Vocab Studio 需要连接网络以实时同步你的刷词状态、冷却计时与同学动态。恢复网络后即可继续。</p>
+		<p>Mojot 需要连接网络以实时同步你的刷词状态、冷却计时与同学动态。恢复网络后即可继续。</p>
 		<button type="button" onclick="location.reload()">重新加载</button>
 	</main>
 </body>

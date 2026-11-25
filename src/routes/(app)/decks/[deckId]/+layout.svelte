@@ -21,11 +21,53 @@
 		<a href={`/decks/${data.deck.id}/screen`} class="tab" class:active={tabActive('screen')}>
 			扫词
 		</a>
-		<a href={`/decks/${data.deck.id}/sweep`} class="tab" class:active={tabActive('sweep')}>
-			复扫
+		<a
+			href={`/decks/${data.deck.id}/sweep`}
+			class="tab"
+			class:active={tabActive('sweep')}
+			class:is-locked={!data.round1Completed}
+			title={data.round1Completed ? '生词复扫' : '完成第一遍全库扫词后解锁'}
+		>
+			<span>复扫</span>
+			{#if !data.round1Completed}
+				<svg
+					class="tab-lock"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+					<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+				</svg>
+			{/if}
 		</a>
-		<a href={`/decks/${data.deck.id}/study`} class="tab" class:active={tabActive('study')}>
-			精学
+		<a
+			href={`/decks/${data.deck.id}/study`}
+			class="tab"
+			class:active={tabActive('study')}
+			class:is-locked={!data.round1Completed}
+			title={data.round1Completed ? 'Unit 精学' : '完成第一遍全库扫词后划分 Unit'}
+		>
+			<span>精学</span>
+			{#if !data.round1Completed}
+				<svg
+					class="tab-lock"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+					<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+				</svg>
+			{/if}
 		</a>
 		<a href={`/decks/${data.deck.id}/unknowns`} class="tab" class:active={tabActive('unknowns')}>
 			生词本
@@ -78,6 +120,9 @@
 	}
 
 	.tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		padding: 5px 12px;
 		border-radius: calc(var(--radius-sm) - 2px);
 		font-size: 13px;
@@ -88,6 +133,17 @@
 			background-color 0.16s var(--ease-smooth),
 			color 0.16s var(--ease-smooth),
 			box-shadow 0.16s var(--ease-smooth);
+	}
+
+	.tab.is-locked {
+		color: var(--ink-muted);
+	}
+
+	.tab-lock {
+		width: 11px;
+		height: 11px;
+		opacity: 0.78;
+		flex-shrink: 0;
 	}
 
 	.tab:hover {

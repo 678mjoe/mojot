@@ -7,6 +7,8 @@ export const load: PageServerLoad = async ({ locals, parent, depends }) => {
 	const summary = await getDeckUserData(locals.db, locals.user!.id, deck.id);
 
 	return {
+		deckState: summary.state,
+		unknownCount: summary.unknownCount,
 		progressList: summary.progress,
 		minSweepIntervalHours: summary.minSweepIntervalHours,
 		minSweepIntervalMs: summary.minSweepIntervalMs,

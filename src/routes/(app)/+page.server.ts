@@ -38,6 +38,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		deckCards,
 		peersPreview: peers.slice(0, 6),
 		totalPeers: peers.length,
+		myStreakDays: peers.find((p) => p.userId === userId)?.streakDays ?? 0,
+		onlinePeersCount: peers.filter((p) => p.status === 'online').length,
 		todayStats: todayRow ?? {
 			activeSeconds: 0,
 			screenedDelta: 0,

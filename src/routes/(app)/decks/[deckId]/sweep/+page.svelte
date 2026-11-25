@@ -15,6 +15,7 @@
 
 	let now = $state(Date.now());
 	let peekBrief = $state(false);
+	let vKeyHeld = $state(false);
 	let maskBrief = $state(true);
 	let noticeMsg = $state('');
 	let errorMsg = $state('');
@@ -52,6 +53,12 @@
 	});
 
 	const wordMap = $derived(new Map(data.words.map((w) => [w.id, w])));
+	const round1Completed = $derived(Boolean(data.deckState.round1CompletedAt));
+	const screenPct = $derived(
+		data.deck.wordCount
+			? Math.min(100, Math.round((data.deckState.round1Cursor / data.deck.wordCount) * 100))
+			: 0
+	);
 
 	const unknownItems = $derived(
 		progressList
@@ -89,6 +96,7 @@
 	function reshuffleReadyQueue() {
 		sessionOrder = randomShuffle(Array.from(readyItemsMap.keys()));
 		peekBrief = false;
+		vKeyHeld = false;
 		noticeMsg = '已重新随机打乱当前可复扫队列。';
 	}
 
@@ -132,10 +140,13 @@
 			});
 			const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
 			if (!res.ok) {
-				errorMsg =
-					res.status === 409
-						? '该词尚在扫词冷却期内，请等待冷却结束后再复扫。'
-						: String(json.error || '提交失败');
+				if (res.status === 409 && json.error === 'round1_incomplete') {
+					errorMsg = '请先完成第一遍全库扫词后再开启复扫。';
+				} else if (res.status === 409) {
+					errorMsg = '该词尚在扫词冷却期内，请等待冷却结束后再复扫。';
+				} else {
+					errorMsg = String(json.error || '提交失败');
+				}
 				await invalidate('vocab:deck-progress');
 				return;
 			}
@@ -157,6 +168,7 @@
 					: p
 			);
 			peekBrief = false;
+			vKeyHeld = false;
 
 			if (json.masteredNow) {
 				noticeMsg = `「${wordText}」已连续 3 次间隔复扫认识，正式晋升为「已掌握」！`;
@@ -171,6 +183,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
+		if (!round1Completed) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -179,10 +192,13 @@
 		if (e.key === ' ') {
 			e.preventDefault();
 			peekBrief = !peekBrief;
-		} else if (e.key === 'ArrowRight' || e.key === '1') {
+		} else if (e.key === 'v' || e.key === 'V') {
+			e.preventDefault();
+			vKeyHeld = true;
+		} else if (e.key === 'ArrowRight' || e.key === '2') {
 			e.preventDefault();
 			submitSweep(currentItem.word.id, true);
-		} else if (e.key === 'ArrowLeft' || e.key === '2') {
+		} else if (e.key === 'ArrowLeft' || e.key === '1') {
 			e.preventDefault();
 			submitSweep(currentItem.word.id, false);
 		} else if (e.key === 'p' || e.key === 'P') {
@@ -190,13 +206,63 @@
 			speakWord(currentItem.word.word, data.user.speechAccent);
 		}
 	}
+
+	function handleKeyup(e: KeyboardEvent) {
+		if (e.key === 'v' || e.key === 'V' || e.code === 'KeyV') {
+			vKeyHeld = false;
+		}
+	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} onblur={() => sweepSwipe.reset()} />
+<svelte:window
+	onkeydown={handleKeydown}
+	onkeyup={handleKeyup}
+	onblur={() => {
+		vKeyHeld = false;
+		sweepSwipe.reset();
+	}}
+/>
 
 <svelte:head>
-	<title>纯净生词复扫 · {data.deck.title}</title>
+	<title>纯净生词复扫 · {data.deck.title} · Mojot</title>
 </svelte:head>
+
+<div class="sweep-shell">
+
+{#if !round1Completed}
+	<div class="card locked-stage">
+		<div class="locked-pill">
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+				<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+			</svg>
+			<span>第一遍全扫完成后解锁</span>
+		</div>
+		<h1>完成第一遍全库扫词后开启复扫</h1>
+		<p class="locked-desc">
+			先扫完「{data.deck.title}」全部 {data.deck.wordCount} 词（当前已标红 {data.unknownCount} 个生词），再统一进入无干扰的间隔复扫巩固长期记忆。
+		</p>
+		<div class="locked-prog">
+			<div class="locked-prog-head tabular">
+				<span>第一遍扫词进度</span>
+				<span>{data.deckState.round1Cursor} / {data.deck.wordCount} ({screenPct}%)</span>
+			</div>
+			<div class="progress-track">
+				<div class="progress-fill" style:width={`${screenPct}%`}></div>
+			</div>
+		</div>
+		<div class="locked-actions">
+			<a href={`/decks/${data.deck.id}/screen`} class="btn btn-primary">
+				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}
+			</a>
+			{#if data.unknownCount > 0}
+				<a href={`/decks/${data.deck.id}/unknowns`} class="btn btn-sm">
+					查看已标红生词 ({data.unknownCount})
+				</a>
+			{/if}
+		</div>
+	</div>
+{:else}
 
 <div class="head-card card">
 	<div class="head-top">
@@ -241,8 +307,8 @@
 {/if}
 
 {#if currentItem}
-	{@const showBrief = !maskBrief || peekBrief}
-	<div class="sweep-stage">
+	{@const showBrief = !maskBrief || peekBrief || vKeyHeld}
+	<div class="sweep-stage" class:has-cooldown={cooldownItems.length > 0}>
 		{#key currentItem.word.id}
 			<div
 				class="card sweep-card"
@@ -282,7 +348,7 @@
 						{#if showBrief}
 							{currentItem.word.brief}
 						{:else}
-							<span class="kbd-hint">Space / </span>点击查看释义
+							<span class="kbd-hint">Space /{' '}</span>点击查看释义
 						{/if}
 					</button>
 				</div>
@@ -292,17 +358,17 @@
 		<div class="sweep-actions">
 			<button
 				type="button"
-				class="btn btn-clay"
+				class="btn btn-clay-soft action-pill"
 				onclick={() => submitSweep(currentItem.word.id, false)}
 			>
-				← 不认识<span class="kbd-hint"> (2)</span>
+				← 不会<span class="kbd-hint">{' '}(1)</span>
 			</button>
 			<button
 				type="button"
-				class="btn btn-primary"
+				class="btn btn-primary action-pill"
 				onclick={() => submitSweep(currentItem.word.id, true)}
 			>
-				认识 →<span class="kbd-hint"> (1)</span>
+				认识 →<span class="kbd-hint">{' '}(2)</span>
 			</button>
 		</div>
 	</div>
@@ -336,22 +402,21 @@
 					</div>
 					<div class="cd-right">
 						<span class="badge badge-ochre tabular">{formatRemaining(item.progress.lastSweepAt)}</span>
-						<button
-							type="button"
-							class="btn btn-ghost btn-sm"
-							onclick={() => submitSweep(item.word.id, false)}
-							title="重置该词连击为 0"
-						>
-							重置连击
-						</button>
 					</div>
 				</div>
 			{/each}
 		</div>
 	</section>
 {/if}
+{/if}
+</div>
 
 <style>
+	.sweep-shell {
+		max-width: var(--stage-max);
+		margin: 0 auto;
+		width: 100%;
+	}
 	.head-card {
 		display: flex;
 		flex-direction: column;
@@ -404,7 +469,7 @@
 
 	.sweep-card {
 		width: 100%;
-		max-width: 600px;
+		max-width: 100%;
 		padding: 28px;
 		display: flex;
 		flex-direction: column;
@@ -484,26 +549,52 @@
 		margin-top: 14px;
 		padding: 12px 20px;
 		border-radius: var(--radius-md);
-		border: 1px dashed var(--border-strong);
-		background: var(--bg-subtle);
-		font-size: 16px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--ink-primary);
+		font-size: 16.5px;
+		line-height: 1.5;
 		cursor: pointer;
 		min-width: min(260px, 100%);
 		max-width: 100%;
+		transition:
+			background-color 0.16s var(--ease-smooth),
+			border-color 0.16s var(--ease-smooth),
+			color 0.16s var(--ease-smooth);
+	}
+
+	.brief-reveal:hover:not(.masked) {
+		background: var(--bg-subtle);
 	}
 
 	.brief-reveal.masked {
+		border: 1px dashed var(--border-strong);
+		background: var(--bg-subtle);
 		font-size: 13px;
 		color: var(--ink-muted);
 	}
 
+	.brief-reveal.masked:hover {
+		border-color: var(--accent-sage);
+		color: var(--ink-secondary);
+	}
+
 	.sweep-actions {
 		width: 100%;
-		max-width: 600px;
+		max-width: 100%;
 		display: flex;
-		justify-content: space-between;
-		gap: 12px;
+		justify-content: center;
+		align-items: center;
+		gap: 14px;
 		flex-wrap: wrap;
+	}
+
+	.sweep-actions .action-pill {
+		min-width: 156px;
+		min-height: 44px;
+		padding: 10px 22px;
+		border-radius: 999px;
+		font-weight: 600;
 	}
 
 	.empty-sweep {
@@ -514,6 +605,61 @@
 
 	.empty-sweep h3 {
 		margin: 0 0 8px;
+	}
+
+	.locked-stage {
+		padding: 28px 26px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 14px;
+	}
+
+	.locked-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 500;
+		background: var(--bg-subtle);
+		border: 1px solid var(--border-color);
+		color: var(--ink-secondary);
+	}
+
+	.locked-stage h1 {
+		margin: 0;
+		font-size: 21px;
+	}
+
+	.locked-desc {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.6;
+		color: var(--ink-secondary);
+	}
+
+	.locked-prog {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.locked-prog-head {
+		display: flex;
+		justify-content: space-between;
+		font-size: 12.5px;
+		color: var(--ink-secondary);
+	}
+
+	.locked-actions {
+		margin-top: 4px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
 	}
 
 	.cooldown-box {
@@ -555,7 +701,10 @@
 	@media (max-width: 720px) {
 		.sweep-stage {
 			margin-top: 14px;
-			padding-bottom: calc(82px + env(safe-area-inset-bottom));
+		}
+
+		.sweep-stage:not(.has-cooldown) {
+			padding-bottom: calc(84px + env(safe-area-inset-bottom));
 		}
 
 		.sweep-card {
@@ -583,14 +732,16 @@
 			border-top: 1px solid var(--border-color);
 		}
 
-		.sweep-actions .btn {
+		.sweep-actions .action-pill {
+			min-width: 0;
 			min-height: 46px;
 			font-size: 14px;
-			padding: 8px 10px;
+			padding: 8px 12px;
+			border-radius: 999px;
 		}
 
 		.cooldown-box.has-dock {
-			margin-bottom: calc(80px + env(safe-area-inset-bottom));
+			margin-bottom: calc(84px + env(safe-area-inset-bottom));
 		}
 	}
 </style>

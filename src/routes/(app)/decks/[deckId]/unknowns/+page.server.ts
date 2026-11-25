@@ -5,7 +5,10 @@ export const load: PageServerLoad = async ({ locals, parent, depends }) => {
 	depends('vocab:deck-progress');
 	const { deck, words, user } = await parent();
 	const summary = await getDeckUserData(locals.db, locals.user!.id, deck.id, user.unitSizePref);
-	const units = buildPersonalUnits(words, summary.progress, summary.state.unitSize);
+	const round1Completed = Boolean(summary.state.round1CompletedAt);
+	const units = round1Completed
+		? buildPersonalUnits(words, summary.progress, summary.state.unitSize)
+		: [];
 
 	const unitByWordId: Record<string, string> = {};
 	for (const u of units) {
@@ -15,6 +18,7 @@ export const load: PageServerLoad = async ({ locals, parent, depends }) => {
 	}
 
 	return {
+		round1Completed,
 		progressList: summary.progress,
 		unitByWordId,
 		minSweepIntervalMs: summary.minSweepIntervalMs,

@@ -41,6 +41,7 @@ export async function getDeckUserData(
 
 	const now = Date.now();
 	const minSweepIntervalMs = Math.round(settings.minSweepIntervalHours * 3600_000);
+	const round1Completed = Boolean(stateRow?.round1CompletedAt);
 
 	let unknownCount = 0;
 	let masteredCount = 0;
@@ -50,10 +51,12 @@ export async function getDeckUserData(
 	const progress: WordProgressRecord[] = progressRows.map((r) => {
 		if (r.status === 'unknown') {
 			unknownCount++;
-			if (now - r.lastSweepAt >= minSweepIntervalMs) {
-				sweepReadyCount++;
-			} else {
-				sweepCooldownCount++;
+			if (round1Completed) {
+				if (now - r.lastSweepAt >= minSweepIntervalMs) {
+					sweepReadyCount++;
+				} else {
+					sweepCooldownCount++;
+				}
 			}
 		} else {
 			masteredCount++;
@@ -415,6 +418,20 @@ export async function applyProgressAction(
 
 		case 'sweep_pass': {
 			const wordId = input.wordId.trim();
+			const stateRow = await db
+				.select({ round1CompletedAt: userDeckState.round1CompletedAt })
+				.from(userDeckState)
+				.where(and(eq(userDeckState.userId, userId), eq(userDeckState.deckId, deck.id)))
+				.get();
+
+			if (!stateRow?.round1CompletedAt) {
+				return {
+					ok: false,
+					status: 409,
+					error: 'round1_incomplete'
+				};
+			}
+
 			const existing = await db
 				.select()
 				.from(userWordProgress)

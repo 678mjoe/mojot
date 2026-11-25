@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { startPresenceTracker } from '$lib/client/presence';
+	import { subscribeTheme, toggleResolvedTheme } from '$lib/client/theme';
+	import BrandMark from '$lib/components/BrandMark.svelte';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
@@ -9,26 +11,19 @@
 	const isDeckDetail = $derived(page.url.pathname.startsWith('/decks/'));
 	const topSection = $derived(page.url.pathname.startsWith('/decks/') ? 'decks' : page.url.pathname);
 
-	function syncThemeColor(nextTheme: 'light' | 'dark') {
-		document
-			.querySelector('meta[name="theme-color"]')
-			?.setAttribute('content', nextTheme === 'dark' ? '#13171b' : '#ffffff');
-	}
-
 	onMount(() => {
-		const isDark = document.documentElement.dataset.theme === 'dark';
-		theme = isDark ? 'dark' : 'light';
-		syncThemeColor(theme);
-		return startPresenceTracker();
+		const stopTheme = subscribeTheme((state) => {
+			theme = state.resolved;
+		});
+		const stopPresence = startPresenceTracker();
+		return () => {
+			stopTheme();
+			stopPresence();
+		};
 	});
 
 	function toggleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.dataset.theme = theme;
-		syncThemeColor(theme);
-		try {
-			localStorage.setItem('vocab-theme', theme);
-		} catch {}
+		toggleResolvedTheme();
 	}
 
 	function isActive(href: string): boolean {
@@ -42,8 +37,8 @@
 	<header class="topbar">
 		<div class="container topbar-inner">
 			<a href="/" class="brand">
-				<img src="/favicon.svg" alt="Vocab Studio" width="30" height="30" />
-				<span>Vocab Studio</span>
+				<BrandMark size={30} />
+				<span>Mojot</span>
 			</a>
 
 			<nav class="nav">

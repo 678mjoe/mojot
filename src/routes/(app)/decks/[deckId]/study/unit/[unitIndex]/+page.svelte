@@ -4,6 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { setCurrentActivity } from '$lib/client/presence';
 	import { speakWord } from '$lib/client/speech';
+	import { createHorizontalSwipe } from '$lib/client/swipe';
 	import SpeakButton from '$lib/components/SpeakButton.svelte';
 	import { randomShuffle } from '$lib/shuffle';
 	import type { PersonalUnitItem } from '$lib/server/progress';
@@ -17,6 +18,12 @@
 	let savingNoteId = $state<string | null>(null);
 	let savedNoteId = $state<string | null>(null);
 	let errorMsg = $state('');
+	let serverClockOffset = 0;
+	let now = $state(Date.now());
+
+	function syncNow() {
+		now = Date.now() + serverClockOffset;
+	}
 
 	// Practice queue for Unit Flash Self-Check (NO mastery mutation allowed here!)
 	let onlyUnmastered = $state(true);
@@ -24,8 +31,23 @@
 	let practicedCount = $state(0);
 	let initialQueueSize = $state(0);
 	let revealed = $state(false);
+	let swipeX = $state(0);
+
+	const selfcheckSwipe = createHorizontalSwipe({
+		onOffset: (dx) => {
+			swipeX = dx;
+		},
+		onSwipeLeft: () => {
+			if (revealed) requeueThisRound();
+		},
+		onSwipeRight: () => {
+			if (revealed) markRecalledThisRound();
+		}
+	});
 
 	$effect(() => {
+		serverClockOffset = data.serverNow - Date.now();
+		now = data.serverNow;
 		items = data.unit.items;
 		const drafts: Record<string, string> = {};
 		for (const it of data.unit.items) {
@@ -41,6 +63,15 @@
 			currentDeckId: data.deck.id,
 			currentDetail: `精学 ${data.deck.exam} Unit ${data.unit.unitIndex}`
 		});
+		const timer = window.setInterval(syncNow, 30_000);
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'visible') syncNow();
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		return () => {
+			window.clearInterval(timer);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
 	});
 
 	function resetPracticeQueue(sourceItems: PersonalUnitItem[], filterUnknown: boolean) {
@@ -51,6 +82,7 @@
 		initialQueueSize = filtered.length;
 		practicedCount = 0;
 		revealed = false;
+		selfcheckSwipe.reset();
 	}
 
 	async function saveNote(wordId: string) {
@@ -84,43 +116,12 @@
 		}
 	}
 
-	async function resetStreak(wordId: string) {
-		errorMsg = '';
-		try {
-			const res = await fetch('/api/progress', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					action: 'sweep_fail',
-					deckId: data.deck.id,
-					wordId
-				})
-			});
-			const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-			if (!res.ok) throw new Error(String(json.error || '操作失败'));
-			items = items.map((it) =>
-				it.word.id === wordId
-					? {
-							...it,
-							progress: {
-								...it.progress,
-								status: 'unknown',
-								knownStreak: 0,
-								lastSweepAt: Number(json.lastSweepAt ?? Date.now())
-							}
-						}
-					: it
-			);
-		} catch (e) {
-			errorMsg = e instanceof Error ? e.message : '重置失败';
-		}
-	}
-
 	function markRecalledThisRound() {
 		if (practiceQueue.length === 0) return;
 		practiceQueue = practiceQueue.slice(1);
 		practicedCount += 1;
 		revealed = false;
+		selfcheckSwipe.reset();
 	}
 
 	function requeueThisRound() {
@@ -128,11 +129,16 @@
 		const [first, ...rest] = practiceQueue;
 		practiceQueue = [...rest, first];
 		revealed = false;
+		selfcheckSwipe.reset();
+	}
+
+	function isCooldownReady(lastSweepAt: number): boolean {
+		return lastSweepAt + data.minSweepIntervalMs - now <= 0;
 	}
 
 	function cooldownText(lastSweepAt: number, status: string): string {
 		if (status === 'mastered') return '已掌握';
-		const remain = lastSweepAt + data.minSweepIntervalMs - data.serverNow;
+		const remain = lastSweepAt + data.minSweepIntervalMs - now;
 		if (remain <= 0) return '可前往复扫';
 		const mins = Math.ceil(remain / 60_000);
 		const h = Math.floor(mins / 60);
@@ -151,10 +157,10 @@
 		if (e.key === ' ') {
 			e.preventDefault();
 			revealed = !revealed;
-		} else if (e.key === 'ArrowRight' && revealed) {
+		} else if ((e.key === 'ArrowRight' || e.key === '2') && revealed) {
 			e.preventDefault();
 			markRecalledThisRound();
-		} else if (e.key === 'ArrowLeft' && revealed) {
+		} else if ((e.key === 'ArrowLeft' || e.key === '1') && revealed) {
 			e.preventDefault();
 			requeueThisRound();
 		} else if (e.key === 'p' || e.key === 'P') {
@@ -164,13 +170,13 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onblur={() => selfcheckSwipe.reset()} />
 
 <svelte:head>
-	<title>Unit {data.unit.unitIndex} · {data.deck.title}</title>
+	<title>Unit {data.unit.unitIndex} · {data.deck.title} · Mojot</title>
 </svelte:head>
 
-<div class="unit-header card">
+<div class="unit-header card" class:is-selfcheck={viewMode === 'selfcheck'}>
 	<div class="head-top">
 		<div>
 			<div class="crumb">
@@ -188,7 +194,10 @@
 				type="button"
 				class="seg-btn"
 				class:active={viewMode === 'study'}
-				onclick={() => (viewMode = 'study')}
+				onclick={() => {
+					viewMode = 'study';
+					selfcheckSwipe.reset();
+				}}
 			>
 				精学
 			</button>
@@ -196,7 +205,10 @@
 				type="button"
 				class="seg-btn"
 				class:active={viewMode === 'selfcheck'}
-				onclick={() => (viewMode = 'selfcheck')}
+				onclick={() => {
+					viewMode = 'selfcheck';
+					selfcheckSwipe.reset();
+				}}
 			>
 				自测
 			</button>
@@ -205,7 +217,9 @@
 </div>
 
 {#if errorMsg}
-	<div class="alert alert-error" style="margin-top: 12px;">{errorMsg}</div>
+	<div class="alert alert-error" class:is-selfcheck={viewMode === 'selfcheck'} style="margin-top: 12px;">
+		{errorMsg}
+	</div>
 {/if}
 
 {#if viewMode === 'study'}
@@ -221,34 +235,36 @@
 						<strong class="wc-word">{item.word.word}</strong>
 						<span class="mono wc-phonetic">{item.word.phonetic}</span>
 						<SpeakButton word={item.word.word} accent={data.user.speechAccent} variant="icon" title="朗读发音" />
-						<span class="badge tabular">★{item.word.frequency}</span>
-						{#each item.word.tags as tag}
-							<span class="badge">{tag}</span>
-						{/each}
 					</div>
 
 					<div class="wc-status">
 						{#if item.progress.status === 'mastered'}
 							<span class="badge badge-moss">已掌握 (3/3)</span>
 						{:else}
+							{@const ready = isCooldownReady(item.progress.lastSweepAt)}
 							<span class="badge badge-sage tabular">
 								连击 {item.progress.knownStreak}/3
 							</span>
-							<span class="badge badge-ochre tabular">
+							<span class={`badge tabular ${ready ? 'badge-moss' : 'badge-ochre'}`}>
 								{cooldownText(item.progress.lastSweepAt, item.progress.status)}
 							</span>
-							{#if item.progress.knownStreak > 0}
-								<button
-									type="button"
-									class="btn btn-ghost btn-sm"
-									onclick={() => resetStreak(item.word.id)}
-								>
-									重置连击
-								</button>
-							{/if}
 						{/if}
 					</div>
 				</div>
+
+				{#if item.word.frequency || item.word.tags.length > 0}
+					<div class="wc-meta tabular">
+						{#if item.word.frequency}
+							<span>考频 ★{item.word.frequency}</span>
+						{/if}
+						{#each item.word.tags as tag, tagIdx}
+							{#if item.word.frequency || tagIdx > 0}
+								<span class="meta-dot" aria-hidden="true">·</span>
+							{/if}
+							<span>{tag}</span>
+						{/each}
+					</div>
+				{/if}
 
 				<div class="meanings">
 					{#each item.word.meanings as m}
@@ -273,10 +289,16 @@
 
 				<div class="note-row">
 					<textarea
-						class="textarea"
+						class="textarea note-textarea"
 						rows="2"
-						placeholder="添加助记笔记…"
+						placeholder="添加助记笔记…（⌘/Ctrl + Enter 保存）"
 						bind:value={noteDrafts[item.word.id]}
+						onkeydown={(e) => {
+							if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+								e.preventDefault();
+								saveNote(item.word.id);
+							}
+						}}
 						onblur={() => {
 							if ((noteDrafts[item.word.id] || '') !== item.progress.note) {
 								saveNote(item.word.id);
@@ -285,7 +307,9 @@
 					></textarea>
 					<button
 						type="button"
-						class="btn btn-sm"
+						class="btn btn-sm note-save-btn"
+						class:is-saved={savedNoteId === item.word.id}
+						title="保存笔记 (⌘/Ctrl + Enter)"
 						disabled={savingNoteId === item.word.id}
 						onclick={() => saveNote(item.word.id)}
 					>
@@ -300,7 +324,7 @@
 		{/each}
 	</div>
 {:else}
-	<div class="selfcheck-controls">
+	<div class="selfcheck-controls is-selfcheck">
 		<label class="toggle-label">
 			<input
 				type="checkbox"
@@ -326,8 +350,23 @@
 
 	{#if practiceQueue.length > 0}
 		{@const current = practiceQueue[0]}
-		<div class="selfcheck-stage">
-			<div class="card selfcheck-card">
+		<div class="selfcheck-stage is-selfcheck">
+			<div
+				class="card selfcheck-card"
+				role="region"
+				aria-label="Unit 自测卡片（展开后可左右滑动切换）"
+				class:is-revealed={revealed}
+				class:swiping={swipeX !== 0}
+				class:swipe-left={swipeX <= -28}
+				class:swipe-right={swipeX >= 28}
+				style:transform={swipeX !== 0 ? `translateX(${swipeX}px)` : undefined}
+				onpointerdown={(e) => {
+					if (revealed) selfcheckSwipe.onPointerDown(e);
+				}}
+				onpointermove={selfcheckSwipe.onPointerMove}
+				onpointerup={selfcheckSwipe.onPointerEnd}
+				onpointercancel={selfcheckSwipe.onPointerEnd}
+			>
 				<div class="sc-top">
 					<span class="badge tabular">
 						{current.progress.status === 'mastered'
@@ -344,13 +383,7 @@
 					</div>
 				{/key}
 
-				{#if !revealed}
-					<div class="sc-dock">
-						<button type="button" class="btn btn-primary reveal-btn" onclick={() => (revealed = true)}>
-							查看释义与例句 <span class="kbd-hint">(Space)</span>
-						</button>
-					</div>
-				{:else}
+				{#if revealed}
 					<div class="sc-revealed" transition:slide={{ duration: 220, easing: cubicOut }}>
 						<div class="meanings">
 							{#each current.word.meanings as m}
@@ -373,23 +406,29 @@
 						{#if current.progress.note}
 							<div class="tip-box"><strong>我的笔记：</strong>{current.progress.note}</div>
 						{/if}
-
-						<div class="sc-dock">
-							<div class="sc-actions">
-								<button type="button" class="btn btn-clay" onclick={requeueThisRound}>
-									← 还没记住
-								</button>
-								<button type="button" class="btn btn-primary" onclick={markRecalledThisRound}>
-									想起来了 →
-								</button>
-							</div>
-						</div>
 					</div>
 				{/if}
+
+				<div class="sc-dock">
+					{#if !revealed}
+						<button type="button" class="btn reveal-btn" onclick={() => (revealed = true)}>
+							查看释义与例句<span class="kbd-hint">{' '}(Space)</span>
+						</button>
+					{:else}
+						<div class="sc-actions">
+							<button type="button" class="btn btn-clay-soft action-pill" onclick={requeueThisRound}>
+								← 再练一次<span class="kbd-hint">{' '}(1)</span>
+							</button>
+							<button type="button" class="btn btn-primary action-pill" onclick={markRecalledThisRound}>
+								想起来了 →<span class="kbd-hint">{' '}(2)</span>
+							</button>
+						</div>
+					{/if}
+				</div>
 			</div>
 		</div>
 	{:else}
-		<div class="card empty-practice">
+		<div class="card empty-practice is-selfcheck">
 			<h3>本轮自测已完成</h3>
 			<p class="muted">
 				需要巩固掌握可在冷却期满后前往 <a href={`/decks/${data.deck.id}/sweep`}>复扫</a>。
@@ -411,6 +450,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+	}
+
+	.is-selfcheck {
+		max-width: var(--stage-max);
+		margin-left: auto;
+		margin-right: auto;
+		width: 100%;
 	}
 
 	.head-top {
@@ -476,6 +522,20 @@
 		color: var(--ink-secondary);
 	}
 
+	.wc-meta {
+		font-size: 12px;
+		color: var(--ink-muted);
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+		margin-top: -6px;
+	}
+
+	.meta-dot {
+		opacity: 0.6;
+	}
+
 	.meanings {
 		display: flex;
 		flex-direction: column;
@@ -496,13 +556,24 @@
 	}
 
 	.example-box {
-		padding: 12px 14px;
+		position: relative;
+		padding: 12px 14px 12px 20px;
 		border-radius: var(--radius-sm);
 		background: var(--bg-subtle);
-		border-left: 3px solid var(--accent-sage);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+
+	.example-box::before {
+		content: '';
+		position: absolute;
+		left: 8px;
+		top: 10px;
+		bottom: 10px;
+		width: 3px;
+		border-radius: 999px;
+		background: var(--accent-sage);
 	}
 
 	.scene-tag {
@@ -533,11 +604,25 @@
 		display: grid;
 		grid-template-columns: 1fr auto;
 		gap: 8px;
-		align-items: start;
+		align-items: end;
+	}
+
+	.note-textarea {
+		resize: vertical;
+		min-height: 52px;
+		max-height: 220px;
+		line-height: 1.5;
+		field-sizing: content;
+	}
+
+	.note-save-btn.is-saved {
+		background: var(--accent-moss-soft);
+		border-color: color-mix(in srgb, var(--accent-moss) 45%, transparent);
+		color: var(--accent-moss);
 	}
 
 	.selfcheck-controls {
-		margin-top: 16px;
+		margin-top: 12px;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
@@ -559,18 +644,34 @@
 	}
 
 	.selfcheck-stage {
-		margin-top: 18px;
+		margin-top: 12px;
 		display: flex;
 		justify-content: center;
 	}
 
 	.selfcheck-card {
 		width: 100%;
-		max-width: 640px;
-		padding: 26px;
+		max-width: 100%;
+		padding: 20px 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 14px;
+		touch-action: pan-y;
+		transition:
+			transform 0.18s ease,
+			border-color 0.15s ease;
+	}
+
+	.selfcheck-card.swiping {
+		transition: border-color 0.12s ease;
+	}
+
+	.selfcheck-card.swipe-left {
+		border-color: var(--accent-clay);
+	}
+
+	.selfcheck-card.swipe-right {
+		border-color: var(--accent-sage);
 	}
 
 	.sc-top {
@@ -581,13 +682,22 @@
 
 	.sc-word-area {
 		text-align: center;
-		padding: 14px 8px;
+		padding: 8px 8px;
+		transition: padding 0.18s ease;
+	}
+
+	.selfcheck-card.is-revealed .sc-word-area {
+		padding: 2px 8px;
 	}
 
 	.sc-word {
 		font-size: clamp(28px, 8vw, 36px);
 		font-weight: 700;
 		overflow-wrap: anywhere;
+	}
+
+	.selfcheck-card.is-revealed .sc-word {
+		font-size: clamp(24px, 6.5vw, 30px);
 	}
 
 	.sc-phonetic {
@@ -601,24 +711,65 @@
 	}
 
 	.reveal-btn {
-		padding: 12px;
-		width: 100%;
+		width: min(326px, 100%);
+		margin: 0 auto;
+		display: flex;
+		min-height: 44px;
+		padding: 10px 20px;
+		border-radius: 999px;
+		background: var(--accent-sage-soft);
+		color: var(--accent-sage-ink);
+		border: 1px dashed color-mix(in srgb, var(--accent-sage) 45%, transparent);
+	}
+
+	.reveal-btn:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--accent-sage-soft) 72%, var(--accent-sage) 14%);
+		border-color: var(--accent-sage);
 	}
 
 	.sc-revealed {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 10px;
 		border-top: 1px solid var(--border-color);
-		padding-top: 16px;
+		padding-top: 12px;
+	}
+
+	.sc-revealed .example-box {
+		padding: 9px 12px 9px 18px;
+		gap: 2px;
+	}
+
+	.sc-revealed .ex-en {
+		font-size: 14px;
+		line-height: 1.45;
+	}
+
+	.sc-revealed .ex-cn {
+		font-size: 12.5px;
+	}
+
+	.sc-revealed .tip-box {
+		padding: 6px 10px;
+		font-size: 12.5px;
+		line-height: 1.45;
 	}
 
 	.sc-actions {
 		display: flex;
-		justify-content: space-between;
-		gap: 10px;
-		margin-top: 6px;
+		justify-content: center;
+		align-items: center;
+		gap: 14px;
+		margin-top: 2px;
 		flex-wrap: wrap;
+	}
+
+	.sc-actions .action-pill {
+		min-width: 156px;
+		min-height: 44px;
+		padding: 10px 22px;
+		border-radius: 999px;
+		font-weight: 600;
 	}
 
 	.empty-practice {
@@ -635,12 +786,17 @@
 		.note-row {
 			grid-template-columns: 1fr;
 		}
+
+		.note-save-btn {
+			justify-self: end;
+			min-width: 88px;
+		}
 	}
 
 	@media (max-width: 720px) {
 		.selfcheck-stage {
 			margin-top: 14px;
-			padding-bottom: calc(84px + env(safe-area-inset-bottom));
+			padding-bottom: calc(88px + env(safe-area-inset-bottom));
 		}
 
 		.selfcheck-card {
@@ -661,6 +817,8 @@
 		}
 
 		.sc-dock .reveal-btn {
+			width: 100%;
+			max-width: none;
 			min-height: 46px;
 		}
 
@@ -671,10 +829,12 @@
 			margin-top: 0;
 		}
 
-		.sc-dock .sc-actions .btn {
+		.sc-dock .sc-actions .action-pill {
+			min-width: 0;
 			min-height: 46px;
 			font-size: 14px;
-			padding: 8px 10px;
+			padding: 8px 12px;
+			border-radius: 999px;
 		}
 	}
 </style>

@@ -103,8 +103,8 @@
 	}
 
 	.speak-btn.icon {
-		width: 30px;
-		height: 30px;
+		width: 34px;
+		height: 34px;
 		padding: 0;
 		border-radius: var(--radius-sm);
 		border: 1px solid transparent;
@@ -203,10 +203,15 @@
 		}
 	}
 
-	@media (pointer: coarse) {
+	@media (pointer: coarse), (max-width: 720px) {
 		.speak-btn.icon {
-			width: 36px;
-			height: 36px;
+			width: 40px;
+			height: 40px;
+		}
+
+		.speak-btn.pill {
+			min-height: 36px;
+			padding: 6px 12px;
 		}
 	}
 </style>

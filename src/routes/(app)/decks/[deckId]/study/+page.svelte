@@ -9,6 +9,11 @@
 	let busy = $state(false);
 	let msg = $state('');
 	let err = $state('');
+	const screenPct = $derived(
+		data.deck.wordCount
+			? Math.min(100, Math.round((data.deckState.round1Cursor / data.deck.wordCount) * 100))
+			: 0
+	);
 
 	$effect(() => {
 		unitSize = data.deckState.unitSize;
@@ -73,45 +78,76 @@
 </script>
 
 <svelte:head>
-	<title>动态 Unit 精学 · {data.deck.title}</title>
+	<title>动态 Unit 精学 · {data.deck.title} · Mojot</title>
 </svelte:head>
 
-<div class="card study-head">
-	<div class="head-top">
-		<h1>Unit 精学</h1>
+{#if !data.round1Completed}
+	<div class="card locked-stage">
+		<div class="locked-pill">
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+				<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+			</svg>
+			<span>第一遍全扫完成后自动切片</span>
+		</div>
+		<h1>完成第一遍全库扫词后划分个人 Unit</h1>
+		<p class="locked-desc">
+			动态 Unit 会在第一遍全库扫完后，按每组 {unitSize} 词将你标红的生词（目前已标红 {data.unknownCount} 词）统一均匀切分，避免筛到一半时分组失衡。
+		</p>
+		<div class="locked-prog">
+			<div class="locked-prog-head tabular">
+				<span>第一遍扫词进度</span>
+				<span>{data.deckState.round1Cursor} / {data.deck.wordCount} ({screenPct}%)</span>
+			</div>
+			<div class="progress-track">
+				<div class="progress-fill" style:width={`${screenPct}%`}></div>
+			</div>
+		</div>
+		<div class="locked-actions">
+			<a href={`/decks/${data.deck.id}/screen`} class="btn btn-primary">
+				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}
+			</a>
+			{#if data.unknownCount > 0}
+				<a href={`/decks/${data.deck.id}/unknowns`} class="btn btn-sm">
+					先看已标红生词 ({data.unknownCount})
+				</a>
+			{/if}
+		</div>
 	</div>
-
-	<div class="controls-bar">
+{:else}
+<div class="card study-head">
+	<div class="head-left">
+		<h1>Unit 精学</h1>
 		<div class="stats-row">
 			<span class="badge badge-clay tabular">待掌握 {data.unknownCount}</span>
 			<span class="badge badge-moss tabular">已掌握 {data.masteredCount}</span>
 			<span class="badge badge-sage tabular">{data.units.length} 组</span>
 		</div>
+	</div>
 
-		<div class="right-controls">
-			<label class="size-label">
-				<span>每组</span>
-				<select
-					class="select"
-					style="width: auto; padding: 5px 10px; font-size: 13px;"
-					value={unitSize}
-					disabled={busy}
-					onchange={(e) => updateUnitSize(Number((e.currentTarget as HTMLSelectElement).value))}
-				>
-					{#each [15, 20, 25, 30, 40, 50] as n}
-						<option value={n}>{n} 词</option>
-					{/each}
-				</select>
-			</label>
-			<button
-				type="button"
-				class="btn btn-sm"
-				disabled={busy || data.units.length === 0}
-				onclick={rebalanceUnits}
+	<div class="right-controls">
+		<label class="size-label">
+			<span>每组</span>
+			<select
+				class="select"
+				style="width: auto; padding: 5px 10px; font-size: 13px;"
+				value={unitSize}
+				disabled={busy}
+				onchange={(e) => updateUnitSize(Number((e.currentTarget as HTMLSelectElement).value))}
 			>
-				重新均分
-			</button>
-		</div>
+				{#each [15, 20, 25, 30, 40, 50] as n}
+					<option value={n}>{n} 词</option>
+				{/each}
+			</select>
+		</label>
+		<button
+			type="button"
+			class="btn btn-sm"
+			disabled={busy || data.units.length === 0}
+			onclick={rebalanceUnits}
+		>
+			重新均分
+		</button>
 	</div>
 </div>
 
@@ -145,7 +181,9 @@
 					<span class="badge tabular">{unit.totalCount} 词</span>
 				</div>
 
-				<div class="preview-words">{unit.previewWords.join(' · ')}…</div>
+				<div class="preview-words">
+					{unit.previewWords.join(' · ')}{unit.totalCount > unit.previewWords.length ? '…' : ''}
+				</div>
 
 				<div class="unit-prog">
 					<div class="prog-meta tabular">
@@ -160,16 +198,26 @@
 		{/each}
 	</div>
 {/if}
+{/if}
 
 <style>
 	.study-head {
 		display: flex;
-		flex-direction: column;
-		gap: 14px;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px 16px;
+		flex-wrap: wrap;
+	}
+
+	.head-left {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: wrap;
 	}
 
 	h1 {
-		margin: 0 0 4px;
+		margin: 0;
 		font-size: 21px;
 	}
 
@@ -178,16 +226,6 @@
 		font-size: 13px;
 		color: var(--ink-secondary);
 		max-width: 760px;
-	}
-
-	.controls-bar {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 12px;
-		flex-wrap: wrap;
-		padding-top: 8px;
-		border-top: 1px solid var(--border-color);
 	}
 
 	.stats-row,
@@ -209,7 +247,7 @@
 	.units-grid {
 		margin-top: 18px;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
 		gap: 14px;
 	}
 
@@ -245,6 +283,7 @@
 	}
 
 	.unit-prog {
+		margin-top: auto;
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
@@ -265,5 +304,62 @@
 
 	.empty-box h3 {
 		margin: 0 0 8px;
+	}
+
+	.locked-stage {
+		max-width: var(--stage-max);
+		margin: 0 auto;
+		padding: 28px 26px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 14px;
+	}
+
+	.locked-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 500;
+		background: var(--bg-subtle);
+		border: 1px solid var(--border-color);
+		color: var(--ink-secondary);
+	}
+
+	.locked-stage h1 {
+		margin: 0;
+		font-size: 21px;
+	}
+
+	.locked-desc {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.6;
+		color: var(--ink-secondary);
+	}
+
+	.locked-prog {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.locked-prog-head {
+		display: flex;
+		justify-content: space-between;
+		font-size: 12.5px;
+		color: var(--ink-secondary);
+	}
+
+	.locked-actions {
+		margin-top: 4px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
 	}
 </style>

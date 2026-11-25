@@ -190,16 +190,10 @@ try {
 	assert.equal(directMaster.ok, false);
 	assert.equal(directMaster.status, 400);
 
-	// Immediate sweep_pass within 3h cooldown MUST fail with 409
-	const blockedSweep = await applyProgressAction(db, userAId, {
-		action: 'sweep_pass',
-		deckId: deck.id,
-		wordId: words[0].id
-	});
-	assert.equal(blockedSweep.ok, false);
-	assert.equal(blockedSweep.status, 409);
-	assert.equal(blockedSweep.error, 'cooldown');
-	assert.ok((blockedSweep.remainingMs ?? 0) > 2.9 * 3600_000);
+	// Sweep & Unit slicing MUST stay locked until round 1 screening completes
+	const preCompleteSummary = await getDeckUserData(db, userAId, deck.id, 10);
+	assert.equal(preCompleteSummary.state.round1CompletedAt, null);
+	assert.equal(preCompleteSummary.sweepReadyCount, 0);
 
 	// Helper to age lastSweepAt beyond 3 hours for testing
 	const ageLastSweep = async (wordId: string, hoursAgo = 3.1) => {
@@ -215,6 +209,36 @@ try {
 			)
 			.run();
 	};
+
+	await ageLastSweep(words[0].id);
+	const blockedPreRound1Sweep = await applyProgressAction(db, userAId, {
+		action: 'sweep_pass',
+		deckId: deck.id,
+		wordId: words[0].id
+	});
+	assert.equal(blockedPreRound1Sweep.ok, false);
+	assert.equal(blockedPreRound1Sweep.status, 409);
+	assert.equal(blockedPreRound1Sweep.error, 'round1_incomplete');
+
+	// Completing round 1 screening unlocks Sweep and Unit slicing
+	const completeRound1 = await applyProgressAction(db, userAId, {
+		action: 'advance_round1',
+		deckId: deck.id,
+		cursor: words.length
+	});
+	assert.equal(completeRound1.ok, true);
+	assert.ok(completeRound1.data?.round1CompletedAt);
+
+	// Re-flag / test immediate cooldown on word[1] (newly flagged, within 3h cooldown MUST fail with 409)
+	const blockedSweep = await applyProgressAction(db, userAId, {
+		action: 'sweep_pass',
+		deckId: deck.id,
+		wordId: words[1].id
+	});
+	assert.equal(blockedSweep.ok, false);
+	assert.equal(blockedSweep.status, 409);
+	assert.equal(blockedSweep.error, 'cooldown');
+	assert.ok((blockedSweep.remainingMs ?? 0) > 2.9 * 3600_000);
 
 	// Pass 1 -> streak 1
 	await ageLastSweep(words[0].id);
@@ -330,7 +354,7 @@ try {
 	assert.equal(peerA.status, 'online');
 	assert.equal(peerA.todaySeconds, 120);
 	assert.equal(peerA.streakDays, 1);
-	assert.equal(peerA.decks[0].round1Cursor, 14);
+	assert.equal(peerA.decks[0].round1Cursor, words.length);
 	assert.equal(peerA.decks[0].masteredCount, 1);
 	assert.equal(peerA.decks[0].unknownCount, 11);
 	assert.equal(peerB.todaySeconds, 45);

@@ -1,4 +1,4 @@
-# Vocab Studio
+# Mojot
 
 > 一款**程序与词库物理分离**、面向长期开源与多考试复用的全栈 SSR 速筛背词平台。支持 **本地自托管（Bun + SQLite / Docker）** 与 **Cloudflare Workers + D1** 无改代码双目标部署，并原生联动 **Obsidian** 笔记生态。
 
@@ -118,7 +118,7 @@ cp .env.example .env
 | `DATABASE_PATH` | `./data/local.db` | 本地 SQLite 数据库文件路径（仅 `BUILD_TARGET=local` 使用） |
 | `LOCAL_EXPORT_DIR` | 留空 | 可选。配置后支持一键把 Obsidian 导出直接写入该本地文件夹 |
 | `ALLOW_INSECURE_COOKIE` | `true` | 本地非 HTTPS 调试设为 `true`；生产 HTTPS 反代后建议改为 `false` |
-| `ORIGIN` | 注释掉 | 反向代理部署在 HTTPS 域名下时取消注释并填写站点 Origin（如 `https://vocab.example.com`） |
+| `ORIGIN` | `http://localhost:3000` | `@sveltejs/adapter-node` 未设置时会默认按 `https` 校验；本地 HTTP 运行需保留 `http://localhost:3000`，HTTPS 反代后改为 `https://vocab.example.com` |
 
 ### 2. 初始化数据库与创建管理员
 
@@ -200,15 +200,16 @@ bun run start:local
 
 ```bash
 # 构建镜像
-docker build -t vocab-studio .
+docker build -t mojot .
 
 # 启动容器并持久化挂载 SQLite 数据目录
 docker run -d \
-  --name vocab-studio \
+  --name mojot \
   -p 3000:3000 \
   -e ALLOW_INSECURE_COOKIE=true \
+  -e ORIGIN=http://localhost:3000 \
   -v $(pwd)/data:/app/data \
-  vocab-studio
+  mojot
 ```
 
 > 若放在 Nginx / Caddy / Cloudflare Tunnel 等 HTTPS 反向代理之后，请设置 `-e ALLOW_INSECURE_COOKIE=false` 与 `-e ORIGIN=https://your-domain.example`。建议先在宿主机运行 `bun run db:migrate` 与 `bun run admin:create` 完成管理员初始化后再挂载 `./data` 启动容器，随后即可直接在 `/admin` 控制台在线导入新词库 JSON。

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { invalidate } from '$app/navigation';
@@ -60,8 +60,10 @@
 			Math.max(0, Math.ceil(data.words.length / BATCH_SIZE) - 1)
 		);
 		batchPage = defaultBatch;
-		flashIndex =
+		const syncedCursor =
 			data.deckState.round1Cursor >= data.words.length ? 0 : data.deckState.round1Cursor;
+		flashIndex = syncedCursor;
+		focusIndex = Math.max(0, syncedCursor - defaultBatch * BATCH_SIZE);
 	});
 
 	onMount(() => {
@@ -91,6 +93,24 @@
 		pointerStart = null;
 		flashSpacePeekWordId = null;
 		flashSwipe.reset();
+	}
+
+	async function switchMode(nextMode: 'list' | 'flash') {
+		if (mode === nextMode) return;
+		clearAllPeek();
+		if (nextMode === 'flash') {
+			flashIndex = totalWords > 0 ? Math.min(totalWords - 1, Math.max(0, batchStart + focusIndex)) : 0;
+			mode = 'flash';
+			return;
+		}
+		const idx = Math.min(Math.max(0, flashIndex), Math.max(0, totalWords - 1));
+		batchPage = Math.floor(idx / BATCH_SIZE);
+		const nextFocus = Math.max(0, idx - batchPage * BATCH_SIZE);
+		focusIndex = nextFocus;
+		mode = 'list';
+		await tick();
+		const row = streamEl?.querySelector<HTMLElement>(`[data-row-idx="${nextFocus}"]`);
+		row?.scrollIntoView({ block: 'center', behavior: 'auto' });
 	}
 
 	function startPointerPeek(e: PointerEvent, wordId: string) {
@@ -242,7 +262,12 @@
 		const nextCursor = Math.max(cursor, Math.min(totalWords, nextIdx));
 		if (nextCursor > cursor) {
 			cursor = nextCursor;
-			postProgress({ action: 'advance_round1', cursor: nextCursor }).catch(() => {});
+			const req = postProgress({ action: 'advance_round1', cursor: nextCursor });
+			if (nextCursor >= totalWords) {
+				req.then(() => invalidate('vocab:deck-progress')).catch(() => {});
+			} else {
+				req.catch(() => {});
+			}
 		}
 
 		if (nextIdx < totalWords) {
@@ -364,10 +389,10 @@
 			} else if (e.key === 'v' || e.key === 'V') {
 				e.preventDefault();
 				vKeyHeld = true;
-			} else if (e.key === 'ArrowRight') {
+			} else if (e.key === 'ArrowRight' || e.key === '2') {
 				e.preventDefault();
 				handleFlashChoice(false);
-			} else if (e.key === 'ArrowLeft') {
+			} else if (e.key === 'ArrowLeft' || e.key === '1') {
 				e.preventDefault();
 				handleFlashChoice(true);
 			} else if (e.key === 'z' || e.key === 'Z') {
@@ -396,10 +421,10 @@
 />
 
 <svelte:head>
-	<title>初筛扫词 · {data.deck.title}</title>
+	<title>初筛扫词 · {data.deck.title} · Mojot</title>
 </svelte:head>
 
-<div class="screen-head card">
+<div class="screen-head card" class:is-flash={mode === 'flash'}>
 	<div class="head-top">
 		<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
 			<h1 style="margin: 0;">扫词</h1>
@@ -412,9 +437,7 @@
 					class="seg-btn"
 					class:active={mode === 'list'}
 					onclick={(e) => {
-						mode = 'list';
-						pointerPeekWordId = null;
-						flashSpacePeekWordId = null;
+						switchMode('list');
 						(e.currentTarget as HTMLButtonElement).blur();
 					}}
 				>
@@ -425,9 +448,7 @@
 					class="seg-btn"
 					class:active={mode === 'flash'}
 					onclick={(e) => {
-						mode = 'flash';
-						pointerPeekWordId = null;
-						flashSpacePeekWordId = null;
+						switchMode('flash');
 						(e.currentTarget as HTMLButtonElement).blur();
 					}}
 				>
@@ -471,10 +492,10 @@
 </div>
 
 {#if errorMsg}
-	<div class="alert alert-error" style="margin-top: 14px;">{errorMsg}</div>
+	<div class="alert alert-error" class:is-flash={mode === 'flash'} style="margin-top: 14px;">{errorMsg}</div>
 {/if}
 {#if feedbackMsg}
-	<div class="alert alert-success" style="margin-top: 14px;">{feedbackMsg}</div>
+	<div class="alert alert-success" class:is-flash={mode === 'flash'} style="margin-top: 14px;">{feedbackMsg}</div>
 {/if}
 
 {#if mode === 'list'}
@@ -483,7 +504,7 @@
 			<strong class="tabular">#{batchStart + 1} – #{batchEnd}</strong>
 			<span class="shortcut-hints">
 				<span class="kbd">J</span>/<span class="kbd">K</span> 移动 ·
-				<span class="kbd">Space</span> 标红 ·
+				<span class="kbd">Space</span> / <span class="kbd">L</span> 标红 ·
 				按住 <span class="kbd">V</span> 偷看 ·
 				<span class="kbd">P</span> 发音
 			</span>
@@ -568,7 +589,7 @@
 						{#if isRevealed}
 							{word.brief}
 						{:else}
-							按住<span class="desktop-only">鼠标或 V </span>查看简义
+							按住<span class="desktop-only">鼠标或 V{' '}</span>查看简义
 						{/if}
 					</button>
 					<SpeakButton
@@ -634,7 +655,45 @@
 				onpointercancel={flashSwipe.onPointerEnd}
 			>
 				<div class="flash-top">
-					<span class="mono muted-sm tabular">#{flashIndex + 1} / {totalWords}</span>
+					<div class="flash-top-left">
+						<span class="mono muted-sm tabular">#{flashIndex + 1} / {totalWords}</span>
+						<button
+							type="button"
+							class="undo-btn"
+							onclick={undoFlash}
+							disabled={historyStack.length === 0}
+							title="撤销上一个判定 (Z)"
+						>
+							<svg
+								width="13"
+								height="13"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.9"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M3 7v6h6" />
+								<path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+							</svg>
+							<span>撤销<span class="kbd-hint">{' '}(Z)</span></span>
+						</button>
+						{#if cursor < totalWords && flashIndex !== cursor}
+							<button
+								type="button"
+								class="cursor-jump-btn tabular"
+								onclick={() => {
+									clearAllPeek();
+									flashIndex = cursor;
+								}}
+								title={`跳转到当前未扫位置 #${cursor + 1}`}
+							>
+								回到 #{cursor + 1}
+							</button>
+						{/if}
+					</div>
 					<div style="display: flex; gap: 8px; align-items: center;">
 						{#if isFlagged}
 							<span class="badge badge-clay">已标红</span>
@@ -668,7 +727,7 @@
 						{#if isRevealed}
 							{currentFlashWord.brief}
 						{:else}
-							按住<span class="desktop-only">鼠标 / V 或按 Space </span>查看简义
+							按住<span class="desktop-only">鼠标 / V 或按 Space{' '}</span>查看简义
 						{/if}
 					</button>
 				</div>
@@ -676,14 +735,19 @@
 		{/key}
 
 		<div class="flash-actions">
-			<button type="button" class="btn btn-clay" onclick={() => handleFlashChoice(true)}>
-				← 不会
+			<button
+				type="button"
+				class="btn btn-clay-soft action-pill"
+				onclick={() => handleFlashChoice(true)}
+			>
+				← 不会<span class="kbd-hint">{' '}(1)</span>
 			</button>
-			<button type="button" class="btn" onclick={undoFlash} disabled={historyStack.length === 0}>
-				撤销<span class="kbd-hint"> (Z)</span>
-			</button>
-			<button type="button" class="btn btn-primary" onclick={() => handleFlashChoice(false)}>
-				认识 →
+			<button
+				type="button"
+				class="btn btn-primary action-pill"
+				onclick={() => handleFlashChoice(false)}
+			>
+				认识 →<span class="kbd-hint">{' '}(2)</span>
 			</button>
 		</div>
 	</div>
@@ -716,6 +780,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
+	}
+
+	.screen-head.is-flash,
+	.alert.is-flash {
+		max-width: var(--stage-max);
+		margin-left: auto;
+		margin-right: auto;
+		width: 100%;
 	}
 
 	.head-top {
@@ -857,6 +929,10 @@
 		animation: popSoft 0.24s var(--ease-spring);
 	}
 
+	:global([data-theme='dark']) .flag-btn.active {
+		color: #0f1418;
+	}
+
 	.word-main {
 		display: flex;
 		align-items: baseline;
@@ -917,7 +993,7 @@
 
 	.flash-card {
 		width: 100%;
-		max-width: 600px;
+		max-width: var(--stage-max);
 		padding: 28px;
 		display: flex;
 		flex-direction: column;
@@ -944,6 +1020,57 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+
+	.flash-top-left {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.undo-btn,
+	.cursor-jump-btn {
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--ink-muted);
+		font-size: 12.5px;
+		font-weight: 500;
+		padding: 4px 9px;
+		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		cursor: pointer;
+		transition:
+			background-color 0.16s var(--ease-smooth),
+			border-color 0.16s var(--ease-smooth),
+			color 0.16s var(--ease-smooth);
+	}
+
+	.undo-btn:hover:not(:disabled),
+	.cursor-jump-btn:hover {
+		background: var(--bg-subtle);
+		border-color: var(--border-color);
+		color: var(--ink-primary);
+	}
+
+	.undo-btn:disabled {
+		opacity: 0.38;
+		cursor: default;
+	}
+
+	.cursor-jump-btn {
+		color: var(--accent-sage-ink);
+		background: var(--accent-sage-soft);
+	}
+
+	.cursor-jump-btn:hover {
+		background: color-mix(in srgb, var(--accent-sage-soft) 70%, var(--accent-sage) 14%);
+		border-color: var(--accent-sage);
+		color: var(--accent-sage-ink);
 	}
 
 	.flash-center {
@@ -971,17 +1098,34 @@
 		margin-top: 14px;
 		padding: 12px 20px;
 		border-radius: var(--radius-md);
-		border: 1px dashed var(--border-strong);
-		background: var(--bg-subtle);
-		font-size: 16px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--ink-primary);
+		font-size: 16.5px;
+		line-height: 1.5;
 		cursor: pointer;
 		min-width: min(260px, 100%);
 		max-width: 100%;
+		transition:
+			background-color 0.16s var(--ease-smooth),
+			border-color 0.16s var(--ease-smooth),
+			color 0.16s var(--ease-smooth);
+	}
+
+	.flash-brief:hover:not(.masked) {
+		background: var(--bg-subtle);
 	}
 
 	.flash-brief.masked {
+		border: 1px dashed var(--border-strong);
+		background: var(--bg-subtle);
 		font-size: 13px;
 		color: var(--ink-muted);
+	}
+
+	.flash-brief.masked:hover {
+		border-color: var(--accent-sage);
+		color: var(--ink-secondary);
 	}
 
 	.brief-box.hold-peek,
@@ -994,11 +1138,20 @@
 
 	.flash-actions {
 		width: 100%;
-		max-width: 600px;
+		max-width: var(--stage-max);
 		display: flex;
-		justify-content: space-between;
-		gap: 10px;
+		justify-content: center;
+		align-items: center;
+		gap: 14px;
 		flex-wrap: wrap;
+	}
+
+	.flash-actions .action-pill {
+		min-width: 156px;
+		min-height: 44px;
+		padding: 10px 22px;
+		border-radius: 999px;
+		font-weight: 600;
 	}
 
 	@media (hover: none) and (pointer: coarse), (max-width: 720px) {
@@ -1008,24 +1161,60 @@
 	}
 
 	@media (max-width: 720px) {
+		.batch-bar {
+			position: sticky;
+			top: 50px;
+			z-index: 15;
+			margin: 10px -2px 8px;
+			padding: 7px 2px;
+			background: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
+			backdrop-filter: blur(8px);
+		}
+
 		.stream-row {
 			flex-direction: column;
 			align-items: stretch;
+			padding: 9px 12px;
+			gap: 6px;
+		}
+
+		.row-left {
+			gap: 8px;
+		}
+
+		.idx {
+			width: 34px;
+			font-size: 11px;
+		}
+
+		.headword {
+			font-size: 16px;
+		}
+
+		.phonetic {
+			font-size: 12px;
 		}
 
 		.flag-btn {
-			min-height: 34px;
-			padding: 6px 12px;
+			min-height: 32px;
+			padding: 4px 10px;
 		}
 
 		.row-right {
 			justify-content: space-between;
+			gap: 6px;
 		}
 
 		.brief-box {
 			flex: 1;
-			min-height: 36px;
+			min-height: 34px;
+			padding: 4px 10px;
+			font-size: 13px;
 			text-align: left;
+		}
+
+		.brief-box.masked {
+			font-size: 12px;
 		}
 
 		.batch-footer {
@@ -1037,14 +1226,42 @@
 			min-height: 44px;
 		}
 
+		.screen-head.is-flash {
+			padding: 12px 14px;
+			gap: 10px;
+		}
+
+		.screen-head.is-flash h1 {
+			font-size: 17px;
+		}
+
+		.screen-head.is-flash .head-top {
+			gap: 8px;
+		}
+
+		.screen-head.is-flash .head-controls {
+			gap: 6px;
+		}
+
 		.flash-wrap {
-			margin-top: 14px;
+			margin-top: 10px;
 			padding-bottom: calc(82px + env(safe-area-inset-bottom));
 		}
 
 		.flash-card {
-			padding: 20px 16px;
-			gap: 18px;
+			padding: 16px 14px;
+			gap: 12px;
+		}
+
+		.flash-center {
+			padding: 12px 6px;
+			gap: 8px;
+		}
+
+		.undo-btn,
+		.cursor-jump-btn {
+			min-height: 34px;
+			padding: 6px 10px;
 		}
 
 		.flash-brief {
@@ -1059,18 +1276,20 @@
 			max-width: none;
 			z-index: 35;
 			display: grid;
-			grid-template-columns: 1fr auto 1fr;
-			gap: 8px;
+			grid-template-columns: 1fr 1fr;
+			gap: 10px;
 			padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
 			background: color-mix(in srgb, var(--bg-surface) 95%, transparent);
 			backdrop-filter: blur(12px);
 			border-top: 1px solid var(--border-color);
 		}
 
-		.flash-actions .btn {
+		.flash-actions .action-pill {
+			min-width: 0;
 			min-height: 46px;
 			font-size: 14px;
-			padding: 8px 10px;
+			padding: 8px 12px;
+			border-radius: 999px;
 		}
 	}
 </style>
