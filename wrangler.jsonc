@@ -1,18 +1,27 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "vocabulary-platform",
+	"name": "mojot",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2025-09-01",
 	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true
+	},
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
+	"routes": [
+		{
+			"pattern": "mojot.mjoe.page",
+			"custom_domain": true
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "vocabulary-db",
-			"database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+			"database_name": "mojot-db",
+			"database_id": "6dd8b0e9-bcb1-4feb-8c02-10a68585387a"
 		}
 	]
 }
