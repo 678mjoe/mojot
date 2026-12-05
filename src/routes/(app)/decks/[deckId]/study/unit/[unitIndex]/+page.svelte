@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { fly, slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import { goto } from '$app/navigation';
 	import { setCurrentActivity } from '$lib/client/presence';
 	import { speakWord } from '$lib/client/speech';
 	import { createHorizontalSwipe } from '$lib/client/swipe';
@@ -18,6 +19,8 @@
 	let savingNoteId = $state<string | null>(null);
 	let savedNoteId = $state<string | null>(null);
 	let errorMsg = $state('');
+	let focusCardIdx = $state(0);
+	let studyListEl = $state<HTMLDivElement | null>(null);
 	let serverClockOffset = 0;
 	let now = $state(Date.now());
 
@@ -49,6 +52,7 @@
 		serverClockOffset = data.serverNow - Date.now();
 		now = data.serverNow;
 		items = data.unit.items;
+		focusCardIdx = 0;
 		const drafts: Record<string, string> = {};
 		for (const it of data.unit.items) {
 			drafts[it.word.id] = it.progress.note;
@@ -146,17 +150,99 @@
 		return h > 0 ? `冷却 ${h}h${m}m` : `冷却 ${m}m`;
 	}
 
+	function goToAdjacentUnit(delta: -1 | 1) {
+		const nextUnit = data.unit.unitIndex + delta;
+		if (nextUnit >= 1 && nextUnit <= data.totalUnits) {
+			goto(`/decks/${data.deck.id}/study/unit/${nextUnit}`);
+		}
+	}
+
+	function moveStudyFocus(nextIdx: number, instant = false) {
+		if (items.length === 0) return;
+		const clamped = Math.max(0, Math.min(items.length - 1, nextIdx));
+		focusCardIdx = clamped;
+		const card = studyListEl?.querySelector<HTMLElement>(`[data-study-idx="${clamped}"]`);
+		card?.scrollIntoView({
+			block: 'nearest',
+			behavior: instant ? 'auto' : 'smooth'
+		});
+	}
+
+	function focusCurrentNote() {
+		const textarea = studyListEl?.querySelector<HTMLTextAreaElement>(
+			`[data-study-idx="${focusCardIdx}"] textarea`
+		);
+		textarea?.focus();
+	}
+
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
-		if (viewMode !== 'selfcheck') return;
-		const tag = (e.target as HTMLElement | null)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+			return;
+		}
+
+		if (!e.repeat && (e.key === 'f' || e.key === 'F')) {
+			e.preventDefault();
+			viewMode = viewMode === 'study' ? 'selfcheck' : 'study';
+			selfcheckSwipe.reset();
+			return;
+		}
+		if (!e.repeat && e.key === '[') {
+			e.preventDefault();
+			goToAdjacentUnit(-1);
+			return;
+		}
+		if (!e.repeat && e.key === ']') {
+			e.preventDefault();
+			goToAdjacentUnit(1);
+			return;
+		}
+
+		if (viewMode === 'study') {
+			if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
+				e.preventDefault();
+				moveStudyFocus(focusCardIdx + 1, e.repeat);
+			} else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				moveStudyFocus(focusCardIdx - 1, e.repeat);
+			} else if (e.key === 'Home') {
+				e.preventDefault();
+				moveStudyFocus(0);
+			} else if (e.key === 'End') {
+				e.preventDefault();
+				moveStudyFocus(items.length - 1);
+			} else if (!e.repeat && (e.key === 'p' || e.key === 'P')) {
+				e.preventDefault();
+				const cur = items[focusCardIdx];
+				if (cur) speakWord(cur.word.word, data.user.speechAccent);
+			} else if (!e.repeat && (e.key === 'e' || e.key === 'E')) {
+				e.preventDefault();
+				focusCurrentNote();
+			}
+			return;
+		}
+
+		if (e.repeat) return;
 		const current = practiceQueue[0];
-		if (!current) return;
+		if (!current) {
+			if (e.key === 'r' || e.key === 'R') {
+				e.preventDefault();
+				resetPracticeQueue(items, onlyUnmastered);
+			} else if (e.key === 'Enter' && tag !== 'A' && tag !== 'BUTTON') {
+				e.preventDefault();
+				resetPracticeQueue(items, onlyUnmastered);
+			}
+			return;
+		}
 
 		if (e.key === ' ') {
 			e.preventDefault();
 			revealed = !revealed;
+		} else if (e.key === 'Enter' && !revealed && tag !== 'A' && tag !== 'BUTTON') {
+			e.preventDefault();
+			revealed = true;
 		} else if ((e.key === 'ArrowRight' || e.key === '2') && revealed) {
 			e.preventDefault();
 			markRecalledThisRound();
@@ -189,14 +275,16 @@
 				<span class="badge tabular">{items.length} 词</span>
 			</div>
 		</div>
-		<div class="seg-group">
+		<div class="seg-group" title="切换精学 / 自测模式 (F)">
 			<button
 				type="button"
 				class="seg-btn"
 				class:active={viewMode === 'study'}
-				onclick={() => {
+				title="精学模式 (F)"
+				onclick={(e) => {
 					viewMode = 'study';
 					selfcheckSwipe.reset();
+					(e.currentTarget as HTMLButtonElement).blur();
 				}}
 			>
 				精学
@@ -205,9 +293,11 @@
 				type="button"
 				class="seg-btn"
 				class:active={viewMode === 'selfcheck'}
-				onclick={() => {
+				title="自测模式 (F)"
+				onclick={(e) => {
 					viewMode = 'selfcheck';
 					selfcheckSwipe.reset();
+					(e.currentTarget as HTMLButtonElement).blur();
 				}}
 			>
 				自测
@@ -223,12 +313,24 @@
 {/if}
 
 {#if viewMode === 'study'}
-	<div class="study-list">
+	<div class="study-hints">
+		<span class="kbd">J</span>/<span class="kbd">K</span> 切换词卡 ·
+		<span class="kbd">P</span> 发音 ·
+		<span class="kbd">E</span> 记笔记（<span class="kbd">Esc</span> 退出） ·
+		<span class="kbd">F</span> 自测 ·
+		<span class="kbd">[</span>/<span class="kbd">]</span> 切换 Unit
+	</div>
+
+	<div class="study-list" bind:this={studyListEl}>
 		{#each items as item, idx}
 			<article
 				class="card stagger-item word-card"
 				class:mastered={item.progress.status === 'mastered'}
+				class:focused={idx === focusCardIdx}
+				data-study-idx={idx}
 				style:--i={Math.min(idx, 6)}
+				onpointerdown={() => (focusCardIdx = idx)}
+				onfocusin={() => (focusCardIdx = idx)}
 			>
 				<div class="wc-head">
 					<div class="wc-word-group">
@@ -297,6 +399,9 @@
 							if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
 								e.preventDefault();
 								saveNote(item.word.id);
+							} else if (e.key === 'Escape') {
+								e.preventDefault();
+								(e.currentTarget as HTMLTextAreaElement).blur();
 							}
 						}}
 						onblur={() => {
@@ -323,6 +428,35 @@
 			</article>
 		{/each}
 	</div>
+
+	{#if data.totalUnits > 1}
+		<div class="unit-footer">
+			<button
+				type="button"
+				class="btn"
+				disabled={data.unit.unitIndex <= 1}
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					goToAdjacentUnit(-1);
+				}}
+				title="上一 Unit ([)"
+			>
+				← 上一 Unit<span class="kbd-hint">{' '}([)</span>
+			</button>
+			<button
+				type="button"
+				class="btn btn-primary"
+				disabled={data.unit.unitIndex >= data.totalUnits}
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					goToAdjacentUnit(1);
+				}}
+				title="下一 Unit (])"
+			>
+				下一 Unit →<span class="kbd-hint">{' '}(])</span>
+			</button>
+		</div>
+	{/if}
 {:else}
 	<div class="selfcheck-controls is-selfcheck">
 		<label class="toggle-label">
@@ -330,8 +464,10 @@
 				type="checkbox"
 				checked={onlyUnmastered}
 				onchange={(e) => {
-					onlyUnmastered = (e.currentTarget as HTMLInputElement).checked;
+					const input = e.currentTarget as HTMLInputElement;
+					onlyUnmastered = input.checked;
 					resetPracticeQueue(items, onlyUnmastered);
+					input.blur();
 				}}
 			/>
 			<span>仅未掌握</span>
@@ -342,7 +478,10 @@
 		<button
 			type="button"
 			class="btn btn-sm"
-			onclick={() => resetPracticeQueue(items, onlyUnmastered)}
+			onclick={(e) => {
+				(e.currentTarget as HTMLButtonElement).blur();
+				resetPracticeQueue(items, onlyUnmastered);
+			}}
 		>
 			重新开始
 		</button>
@@ -433,14 +572,32 @@
 			<p class="muted">
 				需要巩固掌握可在冷却期满后前往 <a href={`/decks/${data.deck.id}/sweep`}>复扫</a>。
 			</p>
-			<button
-				type="button"
-				class="btn btn-primary"
-				style="margin-top: 12px;"
-				onclick={() => resetPracticeQueue(items, onlyUnmastered)}
-			>
-				再来一轮
-			</button>
+			<div class="empty-actions">
+				<button
+					type="button"
+					class="btn btn-primary"
+					onclick={(e) => {
+						(e.currentTarget as HTMLButtonElement).blur();
+						resetPracticeQueue(items, onlyUnmastered);
+					}}
+					title="再来一轮 (Enter / R)"
+				>
+					再来一轮<span class="kbd-hint">{' '}(Enter)</span>
+				</button>
+				{#if data.unit.unitIndex < data.totalUnits}
+					<button
+						type="button"
+						class="btn"
+						onclick={(e) => {
+							(e.currentTarget as HTMLButtonElement).blur();
+							goToAdjacentUnit(1);
+						}}
+						title="前往下一 Unit (])"
+					>
+						下一 Unit →<span class="kbd-hint">{' '}(])</span>
+					</button>
+				{/if}
+			</div>
 		</div>
 	{/if}
 {/if}
@@ -480,8 +637,14 @@
 		font-size: 21px;
 	}
 
+	.study-hints {
+		margin-top: 14px;
+		font-size: 12px;
+		color: var(--ink-muted);
+	}
+
 	.study-list {
-		margin-top: 18px;
+		margin-top: 10px;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -491,6 +654,37 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+		scroll-margin-top: 96px;
+		scroll-margin-bottom: 96px;
+		transition:
+			border-color 0.16s var(--ease-smooth),
+			box-shadow 0.16s var(--ease-smooth);
+	}
+
+	.word-card.focused {
+		border-color: var(--accent-sage);
+		box-shadow: inset 3px 0 0 var(--accent-sage);
+	}
+
+	.unit-footer {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 18px;
+	}
+
+	.empty-actions {
+		margin-top: 14px;
+		display: flex;
+		justify-content: center;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+
+	@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+		.study-hints {
+			display: none;
+		}
 	}
 
 	.word-card.mastered {

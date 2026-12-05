@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { setCurrentActivity } from '$lib/client/presence';
 	import type { PageData } from './$types';
 
@@ -9,6 +9,8 @@
 	let busy = $state(false);
 	let msg = $state('');
 	let err = $state('');
+	let focusedUnitIdx = $state(0);
+	let unitsGridEl = $state<HTMLDivElement | null>(null);
 	const screenPct = $derived(
 		data.deck.wordCount
 			? Math.min(100, Math.round((data.deckState.round1Cursor / data.deck.wordCount) * 100))
@@ -17,7 +19,55 @@
 
 	$effect(() => {
 		unitSize = data.deckState.unitSize;
+		if (focusedUnitIdx >= data.units.length) {
+			focusedUnitIdx = 0;
+		}
 	});
+
+	function moveUnitFocus(nextIdx: number) {
+		if (data.units.length === 0) return;
+		const clamped = Math.max(0, Math.min(data.units.length - 1, nextIdx));
+		focusedUnitIdx = clamped;
+		const card = unitsGridEl?.querySelector<HTMLElement>(`[data-unit-idx="${clamped}"]`);
+		card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+			return;
+		}
+
+		if (!data.round1Completed) {
+			if (!e.repeat && e.key === 'Enter' && tag !== 'A' && tag !== 'BUTTON') {
+				e.preventDefault();
+				goto(`/decks/${data.deck.id}/screen`);
+			}
+			return;
+		}
+
+		if (data.units.length === 0) return;
+
+		if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+			e.preventDefault();
+			moveUnitFocus(focusedUnitIdx + 1);
+		} else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+			e.preventDefault();
+			moveUnitFocus(focusedUnitIdx - 1);
+		} else if (!e.repeat && e.key === 'Enter' && tag !== 'A' && tag !== 'BUTTON') {
+			e.preventDefault();
+			const u = data.units[focusedUnitIdx];
+			if (u) goto(`/decks/${data.deck.id}/study/unit/${u.unitIndex}`);
+		} else if (!e.repeat && e.key >= '1' && e.key <= '9') {
+			const n = Number(e.key);
+			if (n >= 1 && n <= data.units.length) {
+				e.preventDefault();
+				goto(`/decks/${data.deck.id}/study/unit/${data.units[n - 1].unitIndex}`);
+			}
+		}
+	}
 
 	onMount(() => {
 		setCurrentActivity({
@@ -77,6 +127,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <svelte:head>
 	<title>动态 Unit 精学 · {data.deck.title} · Mojot</title>
 </svelte:head>
@@ -105,7 +157,7 @@
 		</div>
 		<div class="locked-actions">
 			<a href={`/decks/${data.deck.id}/screen`} class="btn btn-primary">
-				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}
+				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}<span class="kbd-hint">{' '}(Enter)</span>
 			</a>
 			{#if data.unknownCount > 0}
 				<a href={`/decks/${data.deck.id}/unknowns`} class="btn btn-sm">
@@ -133,7 +185,11 @@
 				style="width: auto; padding: 5px 10px; font-size: 13px;"
 				value={unitSize}
 				disabled={busy}
-				onchange={(e) => updateUnitSize(Number((e.currentTarget as HTMLSelectElement).value))}
+				onchange={(e) => {
+					const sel = e.currentTarget as HTMLSelectElement;
+					updateUnitSize(Number(sel.value));
+					sel.blur();
+				}}
 			>
 				{#each [15, 20, 25, 30, 40, 50] as n}
 					<option value={n}>{n} 词</option>
@@ -144,7 +200,10 @@
 			type="button"
 			class="btn btn-sm"
 			disabled={busy || data.units.length === 0}
-			onclick={rebalanceUnits}
+			onclick={(e) => {
+				(e.currentTarget as HTMLButtonElement).blur();
+				rebalanceUnits();
+			}}
 		>
 			重新均分
 		</button>
@@ -166,7 +225,7 @@
 		</p>
 	</div>
 {:else}
-	<div class="units-grid">
+	<div class="units-grid" bind:this={unitsGridEl}>
 		{#each data.units as unit, idx}
 			{@const masteredPct = unit.totalCount
 				? Math.round((unit.masteredCount / unit.totalCount) * 100)
@@ -174,7 +233,10 @@
 			<a
 				href={`/decks/${data.deck.id}/study/unit/${unit.unitIndex}`}
 				class="card card-hover stagger-item unit-card"
+				class:focused={idx === focusedUnitIdx}
+				data-unit-idx={idx}
 				style:--i={idx}
+				onmouseenter={() => (focusedUnitIdx = idx)}
 			>
 				<div class="unit-top">
 					<strong class="unit-title">Unit {unit.unitIndex}</strong>
@@ -259,9 +321,14 @@
 		transition: border-color 0.15s ease, transform 0.12s ease;
 	}
 
-	.unit-card:hover {
+	.unit-card:hover,
+	.unit-card.focused {
 		text-decoration: none;
 		border-color: var(--accent-sage);
+	}
+
+	.unit-card.focused {
+		box-shadow: 0 0 0 1px var(--accent-sage);
 	}
 
 	.unit-top {

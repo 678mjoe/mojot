@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { setCurrentActivity } from '$lib/client/presence';
 	import { speakWord } from '$lib/client/speech';
 	import { createHorizontalSwipe } from '$lib/client/swipe';
@@ -19,6 +19,7 @@
 	let maskBrief = $state(true);
 	let noticeMsg = $state('');
 	let errorMsg = $state('');
+	let submitting = $state(false);
 	let progressList = $state<WordProgressRecord[]>([]);
 	let sessionOrder = $state<string[]>([]);
 	let swipeX = $state(0);
@@ -124,6 +125,8 @@
 	}
 
 	async function submitSweep(wordId: string, pass: boolean) {
+		if (submitting) return;
+		submitting = true;
 		noticeMsg = '';
 		errorMsg = '';
 
@@ -179,22 +182,63 @@
 			}
 		} catch (err) {
 			errorMsg = err instanceof Error ? err.message : '网络请求失败';
+		} finally {
+			submitting = false;
 		}
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (!round1Completed) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
-		const tag = (e.target as HTMLElement | null)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-		if (!currentItem) return;
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+			return;
+		}
+
+		if (!round1Completed) {
+			if (!e.repeat && e.key === 'Enter' && tag !== 'A' && tag !== 'BUTTON') {
+				e.preventDefault();
+				goto(`/decks/${data.deck.id}/screen`);
+			}
+			return;
+		}
+
+		if (!e.repeat && (e.key === 'm' || e.key === 'M')) {
+			e.preventDefault();
+			maskBrief = !maskBrief;
+			peekBrief = false;
+			vKeyHeld = false;
+			return;
+		}
+
+		if (!e.repeat && (e.key === 'r' || e.key === 'R') && readyQueue.length >= 2) {
+			e.preventDefault();
+			reshuffleReadyQueue();
+			return;
+		}
+
+		if (!currentItem) {
+			if (!e.repeat && e.key === 'Enter' && tag !== 'A' && tag !== 'BUTTON') {
+				e.preventDefault();
+				goto(
+					cooldownItems.length > 0
+						? `/decks/${data.deck.id}/study`
+						: `/decks/${data.deck.id}/screen`
+				);
+			}
+			return;
+		}
+
+		if (e.key === 'v' || e.key === 'V') {
+			e.preventDefault();
+			vKeyHeld = true;
+			return;
+		}
+		if (e.repeat) return;
 
 		if (e.key === ' ') {
 			e.preventDefault();
 			peekBrief = !peekBrief;
-		} else if (e.key === 'v' || e.key === 'V') {
-			e.preventDefault();
-			vKeyHeld = true;
 		} else if (e.key === 'ArrowRight' || e.key === '2') {
 			e.preventDefault();
 			submitSweep(currentItem.word.id, true);
@@ -253,7 +297,7 @@
 		</div>
 		<div class="locked-actions">
 			<a href={`/decks/${data.deck.id}/screen`} class="btn btn-primary">
-				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}
+				{data.deckState.round1Cursor > 0 ? '继续第一遍扫词 →' : '开始第一遍扫词 →'}<span class="kbd-hint">{' '}(Enter)</span>
 			</a>
 			{#if data.unknownCount > 0}
 				<a href={`/decks/${data.deck.id}/unknowns`} class="btn btn-sm">
@@ -277,15 +321,25 @@
 				type="button"
 				class="btn btn-sm"
 				disabled={readyQueue.length < 2}
-				onclick={reshuffleReadyQueue}
+				title="重新打乱队列 (R)"
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					reshuffleReadyQueue();
+				}}
 			>
-				打乱
+				打乱<span class="kbd-hint">{' '}(R)</span>
 			</button>
 			<button
 				type="button"
 				class="btn btn-sm"
 				class:btn-primary={maskBrief}
-				onclick={() => (maskBrief = !maskBrief)}
+				title="切换遮挡/显示释义 (M)"
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					maskBrief = !maskBrief;
+					peekBrief = false;
+					vKeyHeld = false;
+				}}
 			>
 				{maskBrief ? '遮挡释义' : '显示释义'}
 			</button>
@@ -359,6 +413,7 @@
 			<button
 				type="button"
 				class="btn btn-clay-soft action-pill"
+				disabled={submitting}
 				onclick={() => submitSweep(currentItem.word.id, false)}
 			>
 				← 不会<span class="kbd-hint">{' '}(1)</span>
@@ -366,6 +421,7 @@
 			<button
 				type="button"
 				class="btn btn-primary action-pill"
+				disabled={submitting}
 				onclick={() => submitSweep(currentItem.word.id, true)}
 			>
 				认识 →<span class="kbd-hint">{' '}(2)</span>

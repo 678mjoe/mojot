@@ -2,7 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { setCurrentActivity } from '$lib/client/presence';
 	import { speakWord } from '$lib/client/speech';
 	import { createHorizontalSwipe } from '$lib/client/swipe';
@@ -31,6 +31,7 @@
 	let progressMap = $state<Record<string, WordProgressRecord>>({});
 	let feedbackMsg = $state('');
 	let errorMsg = $state('');
+	let advancingBatch = $state(false);
 	let shufflingRound = $state(false);
 	let streamEl = $state<HTMLDivElement | null>(null);
 	let historyStack = $state<{ index: number; flagged: boolean; wordId: string }[]>([]);
@@ -44,6 +45,12 @@
 	const currentFlashWord = $derived(orderedWords[flashIndex] as WordEntry | undefined);
 
 	const totalFlaggedCount = $derived(Object.keys(progressMap).length);
+	const nextStagePath = $derived(
+		totalFlaggedCount > 0 ? `/decks/${data.deck.id}/study` : '/'
+	);
+	const nextStageLabel = $derived(
+		totalFlaggedCount > 0 ? '前往 Unit 精学 →' : '返回词库总览 →'
+	);
 	const screenPct = $derived(totalWords ? Math.min(100, Math.round((cursor / totalWords) * 100)) : 0);
 
 	$effect(() => {
@@ -225,22 +232,61 @@
 	}
 
 	async function confirmBatchAndAdvance() {
+		if (advancingBatch || shufflingRound) return;
+		if (cursor >= totalWords && batchPage + 1 >= totalBatches) {
+			await goto(nextStagePath);
+			return;
+		}
+		advancingBatch = true;
 		errorMsg = '';
+		clearAllPeek();
 		const nextCursor = Math.max(cursor, batchEnd);
+		const didAdvanceCursor = nextCursor > cursor;
 		try {
-			await postProgress({ action: 'advance_round1', cursor: nextCursor });
-			cursor = nextCursor;
+			if (didAdvanceCursor) {
+				await postProgress({ action: 'advance_round1', cursor: nextCursor });
+				cursor = nextCursor;
+			}
 			if (batchPage + 1 < totalBatches) {
 				batchPage += 1;
 				focusIndex = 0;
 				window.scrollTo({ top: 0, behavior: 'smooth' });
-				feedbackMsg = `已保存至 #${nextCursor}，进入下一批`;
+				feedbackMsg = didAdvanceCursor
+					? `已保存至 #${nextCursor}，进入下一批`
+					: `已进入下一批 (#${batchPage * BATCH_SIZE + 1} – #${Math.min(totalWords, (batchPage + 1) * BATCH_SIZE)})`;
 			} else {
 				feedbackMsg = `恭喜！已完成本词库全部 ${totalWords} 词的初筛扫词。`;
 			}
-			await invalidate('vocab:deck-progress');
+			if (didAdvanceCursor) {
+				await invalidate('vocab:deck-progress');
+			}
 		} catch (err) {
 			errorMsg = err instanceof Error ? err.message : '推进进度失败';
+		} finally {
+			advancingBatch = false;
+		}
+	}
+
+	function goToPrevBatch() {
+		if (batchPage === 0) return;
+		clearAllPeek();
+		batchPage = Math.max(0, batchPage - 1);
+		focusIndex = 0;
+		feedbackMsg = '';
+		errorMsg = '';
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
+	function toggleMaskBrief() {
+		maskBrief = !maskBrief;
+		pointerPeekWordId = null;
+		flashSpacePeekWordId = null;
+	}
+
+	function jumpFlashToCursor() {
+		if (cursor < totalWords && flashIndex !== cursor) {
+			clearAllPeek();
+			flashIndex = cursor;
 		}
 	}
 
@@ -300,13 +346,11 @@
 
 	async function startNewScreenRound() {
 		clearAllPeek();
-		if (
-			cursor > 0 &&
-			cursor < totalWords &&
-			!window.confirm(
-				`当前第 ${screenRound} 遍尚未扫完（已扫 ${cursor}/${totalWords}），确定要重新洗牌并开启第 ${screenRound + 1} 遍吗？（已标红的生词不会丢失）`
-			)
-		) {
+		const confirmMsg =
+			cursor >= totalWords
+				? `第 ${screenRound} 遍已全部扫完，确定要重新洗牌再查漏补缺一遍（第 ${screenRound + 1} 遍）吗？（已标红生词与掌握记录不会丢失）`
+				: `当前第 ${screenRound} 遍尚未扫完（已扫 ${cursor}/${totalWords}），确定要重新洗牌并开启第 ${screenRound + 1} 遍吗？（已标红的生词不会丢失）`;
+		if (cursor > 0 && !window.confirm(confirmMsg)) {
 			return;
 		}
 		shufflingRound = true;
@@ -353,7 +397,20 @@
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const target = e.target as HTMLElement | null;
 		const tag = target?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+			return;
+		}
+
+		if (!e.repeat && (e.key === 'm' || e.key === 'M')) {
+			e.preventDefault();
+			toggleMaskBrief();
+			return;
+		}
+		if (!e.repeat && (e.key === 'f' || e.key === 'F')) {
+			e.preventDefault();
+			switchMode(mode === 'list' ? 'flash' : 'list');
+			return;
+		}
 
 		if (mode === 'list') {
 			if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
@@ -362,11 +419,26 @@
 			} else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
 				e.preventDefault();
 				moveFocus(focusIndex - 1, e.repeat);
-			} else if (e.key === 'l' || e.key === 'L' || e.key === ' ') {
+			} else if (e.key === 'Home') {
+				e.preventDefault();
+				moveFocus(0);
+			} else if (e.key === 'End') {
+				e.preventDefault();
+				moveFocus(batchWords.length - 1);
+			} else if (
+				!e.repeat &&
+				(e.key === 'n' || e.key === 'N' || e.key === ']' || (e.key === 'Enter' && e.shiftKey))
+			) {
+				e.preventDefault();
+				confirmBatchAndAdvance();
+			} else if (!e.repeat && e.key === '[') {
+				e.preventDefault();
+				goToPrevBatch();
+			} else if (!e.repeat && (e.key === 'l' || e.key === 'L' || e.key === ' ')) {
 				e.preventDefault();
 				const w = batchWords[focusIndex];
 				if (w) toggleFlag(w);
-			} else if (e.key === 'Enter') {
+			} else if (!e.repeat && e.key === 'Enter' && !e.shiftKey) {
 				const isExternalControl =
 					(tag === 'A' || tag === 'BUTTON') && !streamEl?.contains(target);
 				if (isExternalControl) return;
@@ -376,19 +448,22 @@
 			} else if (e.key === 'v' || e.key === 'V') {
 				e.preventDefault();
 				vKeyHeld = true;
-			} else if (e.key === 'p' || e.key === 'P') {
+			} else if (!e.repeat && (e.key === 'p' || e.key === 'P')) {
 				e.preventDefault();
 				const w = batchWords[focusIndex];
 				if (w) speakWord(w.word, data.user.speechAccent);
 			}
 		} else if (mode === 'flash' && currentFlashWord) {
+			if (e.key === 'v' || e.key === 'V') {
+				e.preventDefault();
+				vKeyHeld = true;
+				return;
+			}
+			if (e.repeat) return;
 			if (e.key === ' ') {
 				e.preventDefault();
 				flashSpacePeekWordId =
 					flashSpacePeekWordId === currentFlashWord.id ? null : currentFlashWord.id;
-			} else if (e.key === 'v' || e.key === 'V') {
-				e.preventDefault();
-				vKeyHeld = true;
 			} else if (e.key === 'ArrowRight' || e.key === '2') {
 				e.preventDefault();
 				handleFlashChoice(false);
@@ -401,6 +476,26 @@
 			} else if (e.key === 'p' || e.key === 'P') {
 				e.preventDefault();
 				speakWord(currentFlashWord.word, data.user.speechAccent);
+			} else if (e.key === 'g' || e.key === 'G') {
+				e.preventDefault();
+				jumpFlashToCursor();
+			}
+		} else if (mode === 'flash' && totalWords > 0) {
+			if (e.repeat) return;
+			if (e.key === 'n' || e.key === 'N') {
+				e.preventDefault();
+				goto(nextStagePath);
+			} else if (e.key === 'Enter') {
+				const isInteractive = tag === 'A' || tag === 'BUTTON';
+				if (isInteractive) return;
+				e.preventDefault();
+				goto(nextStagePath);
+			} else if (e.key === 'r' || e.key === 'R' || e.key === 'Home') {
+				e.preventDefault();
+				flashIndex = 0;
+			} else if (e.key === 'z' || e.key === 'Z') {
+				e.preventDefault();
+				undoFlash();
 			}
 		}
 	}
@@ -431,11 +526,12 @@
 			<span class="badge badge-sage tabular">第 {screenRound} 遍</span>
 		</div>
 		<div class="head-controls">
-			<div class="seg-group">
+			<div class="seg-group" title="切换清单 / 闪卡模式 (F)">
 				<button
 					type="button"
 					class="seg-btn"
 					class:active={mode === 'list'}
+					title="清单模式 (F)"
 					onclick={(e) => {
 						switchMode('list');
 						(e.currentTarget as HTMLButtonElement).blur();
@@ -447,6 +543,7 @@
 					type="button"
 					class="seg-btn"
 					class:active={mode === 'flash'}
+					title="闪卡模式 (F)"
 					onclick={(e) => {
 						switchMode('flash');
 						(e.currentTarget as HTMLButtonElement).blur();
@@ -459,10 +556,9 @@
 				type="button"
 				class="btn btn-sm"
 				class:btn-primary={maskBrief}
+				title="切换遮挡/显示释义 (M)"
 				onclick={(e) => {
-					maskBrief = !maskBrief;
-					pointerPeekWordId = null;
-					flashSpacePeekWordId = null;
+					toggleMaskBrief();
 					(e.currentTarget as HTMLButtonElement).blur();
 				}}
 			>
@@ -472,10 +568,13 @@
 				type="button"
 				class="btn btn-sm"
 				disabled={shufflingRound}
-				onclick={startNewScreenRound}
-				title="重新打乱词序开始下一遍"
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					startNewScreenRound();
+				}}
+				title="考前查漏补缺：重新打乱全库再扫一遍（不丢失已标红生词）"
 			>
-				{shufflingRound ? '洗牌中…' : '新一遍'}
+				{shufflingRound ? '洗牌中…' : '重扫一遍'}
 			</button>
 		</div>
 	</div>
@@ -504,9 +603,13 @@
 			<strong class="tabular">#{batchStart + 1} – #{batchEnd}</strong>
 			<span class="shortcut-hints">
 				<span class="kbd">J</span>/<span class="kbd">K</span> 移动 ·
-				<span class="kbd">Space</span> / <span class="kbd">L</span> 标红 ·
+				<span class="kbd">Space</span>/<span class="kbd">L</span> 标红 ·
 				按住 <span class="kbd">V</span> 偷看 ·
-				<span class="kbd">P</span> 发音
+				<span class="kbd">P</span> 发音 ·
+				<span class="kbd">N</span> 下一批 ·
+				<span class="kbd">[</span> 上一批 ·
+				<span class="kbd">M</span> 遮挡 ·
+				<span class="kbd">F</span> 闪卡
 			</span>
 		</div>
 		<div class="batch-pager">
@@ -515,8 +618,10 @@
 				style="width: auto; padding: 5px 10px; font-size: 13px;"
 				value={batchPage}
 				onchange={(e) => {
-					batchPage = Number((e.currentTarget as HTMLSelectElement).value);
+					const sel = e.currentTarget as HTMLSelectElement;
+					batchPage = Number(sel.value);
 					focusIndex = 0;
+					sel.blur();
 				}}
 			>
 				{#each Array.from({ length: totalBatches }) as _, idx}
@@ -543,6 +648,7 @@
 				onkeydown={(e) => {
 					if (e.key === 'Home') {
 						e.preventDefault();
+						e.stopPropagation();
 						moveFocus(0);
 					}
 				}}
@@ -609,25 +715,34 @@
 			type="button"
 			class="btn"
 			disabled={batchPage === 0}
-			onclick={() => {
-				batchPage = Math.max(0, batchPage - 1);
-				focusIndex = 0;
+			onclick={(e) => {
+				(e.currentTarget as HTMLButtonElement).blur();
+				goToPrevBatch();
 			}}
+			title="返回上一批 ([)"
 		>
-			← 上一批
+			← 上一批<span class="kbd-hint">{' '}([)</span>
 		</button>
 		{#if cursor >= totalWords && batchPage + 1 >= totalBatches}
+			<a
+				href={nextStagePath}
+				class="btn btn-primary"
+				title={`${nextStageLabel} (N)`}
+			>
+				{nextStageLabel}<span class="kbd-hint">{' '}(N)</span>
+			</a>
+		{:else}
 			<button
 				type="button"
 				class="btn btn-primary"
-				disabled={shufflingRound}
-				onclick={startNewScreenRound}
+				disabled={advancingBatch || shufflingRound}
+				onclick={(e) => {
+					(e.currentTarget as HTMLButtonElement).blur();
+					confirmBatchAndAdvance();
+				}}
+				title="完成本批并进入下一批 (N / ] / Shift+Enter)"
 			>
-				开始第 {screenRound + 1} 遍 →
-			</button>
-		{:else}
-			<button type="button" class="btn btn-primary" onclick={confirmBatchAndAdvance}>
-				{batchPage + 1 < totalBatches ? '完成本批，下一批 →' : '完成本遍 →'}
+				{batchPage + 1 < totalBatches ? '完成本批，下一批 →' : '完成本遍 →'}<span class="kbd-hint">{' '}(N)</span>
 			</button>
 		{/if}
 	</div>
@@ -684,13 +799,13 @@
 							<button
 								type="button"
 								class="cursor-jump-btn tabular"
-								onclick={() => {
-									clearAllPeek();
-									flashIndex = cursor;
+								onclick={(e) => {
+									(e.currentTarget as HTMLButtonElement).blur();
+									jumpFlashToCursor();
 								}}
-								title={`跳转到当前未扫位置 #${cursor + 1}`}
+								title={`跳转到当前未扫位置 #${cursor + 1} (G)`}
 							>
-								回到 #{cursor + 1}
+								回到 #{cursor + 1}<span class="kbd-hint">{' '}(G)</span>
 							</button>
 						{/if}
 					</div>
@@ -759,17 +874,21 @@
 				已扫 {totalWords} 词 · 标红 {totalFlaggedCount} 词
 			</p>
 			<div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-				<button type="button" class="btn" onclick={() => (flashIndex = 0)}>
-					回到 #1
+				<button type="button" class="btn" onclick={() => (flashIndex = 0)} title="回到第 1 词 (R)">
+					回到 #1<span class="kbd-hint">{' '}(R)</span>
 				</button>
-				<button
-					type="button"
+				{#if totalFlaggedCount > 0}
+					<a href={`/decks/${data.deck.id}/sweep`} class="btn">
+						去生词复扫
+					</a>
+				{/if}
+				<a
+					href={nextStagePath}
 					class="btn btn-primary"
-					disabled={shufflingRound}
-					onclick={startNewScreenRound}
+					title={`${nextStageLabel} (N / Enter)`}
 				>
-					开始第 {screenRound + 1} 遍 →
-				</button>
+					{nextStageLabel}<span class="kbd-hint">{' '}(N)</span>
+				</a>
 			</div>
 		</div>
 	</div>
